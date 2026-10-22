@@ -58,6 +58,12 @@
                     <li class="nav-item {{ request()->routeIs('ppat.work-sheets.*') ? 'active' : '' }}">
                         <a class="nav-link" href="{{ route('ppat.work-sheets.index') }}"><i class="fas fa-fw fa-file-signature"></i><span>Lembar Kerja</span></a>
                     </li>
+                    <li class="nav-item {{ request()->routeIs('ppat.reports.*') ? 'active' : '' }}">
+                        <a class="nav-link" href="{{ route('ppat.reports.monthly') }}"><i class="fas fa-fw fa-chart-bar"></i><span>Laporan Bulanan</span></a>
+                    </li>
+                    <li class="nav-item {{ request()->routeIs('ppat.invoices.*') ? 'active' : '' }}">
+                        <a class="nav-link" href="{{ route('ppat.invoices.index') }}"><i class="fas fa-fw fa-file-invoice-dollar"></i><span>Invoice</span></a>
+                    </li>
                 @else
                 <li class="nav-item {{ request()->routeIs($workspaceRoute . '.services.*') ? 'active' : '' }}">
                     <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#workspaceServices" aria-expanded="{{ request()->routeIs($workspaceRoute . '.services.*') ? 'true' : 'false' }}" aria-controls="workspaceServices">

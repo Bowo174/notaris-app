@@ -6,6 +6,12 @@ use App\Models\Client;
 use App\Models\ClientFile;
 use App\Models\Order;
 use App\Models\Service;
+use App\Models\Invoice;
+use App\Models\InvoicePayment;
+use App\Models\WorkSheet;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
@@ -21,13 +27,126 @@ class RoleWorkspaceController extends Controller
         $services = $servicesQuery->get();
 
         $orderCount = $role === 'PPAT'
-            ? Order::query()->where(function ($query) {
-                $query->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
-                    ->orWhere(fn ($custom) => $custom->whereNull('service_id')->whereNotNull('other_service'));
-            })->count()
+            ? $this->ppatOrders()->count()
             : null;
 
-        return view('workspace.dashboard', $context + ['services' => $services, 'orderCount' => $orderCount]);
+        $analytics = $role === 'PPAT' ? $this->ppatAnalytics($request) : null;
+
+        return view('workspace.dashboard', $context + ['services' => $services, 'orderCount' => $orderCount, 'analytics' => $analytics]);
+    }
+
+    private function ppatAnalytics(Request $request): array
+    {
+        $filters = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $start = isset($filters['start_date']) ? CarbonImmutable::parse($filters['start_date'])->startOfDay() : CarbonImmutable::now()->subMonths(11)->startOfMonth();
+        $end = isset($filters['end_date']) ? CarbonImmutable::parse($filters['end_date'])->endOfDay() : CarbonImmutable::now()->endOfDay();
+        abort_if($start->gt($end), 422, 'Tanggal mulai harus sebelum tanggal akhir.');
+
+        $months = [];
+        $cursor = $start->startOfMonth();
+        while ($cursor->lte($end)) {
+            $months[$cursor->format('Y-m')] = ['label' => $this->monthLabel($cursor), 'orders' => 0, 'worksheets' => 0, 'billed' => 0, 'paid' => 0];
+            $cursor = $cursor->addMonth();
+        }
+
+        $orders = $this->ppatOrders()->whereBetween('created_at', [$start, $end]);
+        $worksheets = $this->ppatWorkSheets()->whereBetween('created_at', [$start, $end]);
+        $invoices = $this->ppatInvoices()->whereBetween('invoice_date', [$start->toDateString(), $end->toDateString()]);
+        $payments = InvoicePayment::query()->whereHas('invoice', fn (Builder $invoice) => $invoice->whereHas('workSheet', fn (Builder $sheet) => $this->wherePpatSheet($sheet)))
+            ->whereBetween('payment_date', [$start->toDateString(), $end->toDateString()]);
+
+        foreach ($this->monthlyCounts(clone $orders, 'created_at') as $row) $months[$row->period]['orders'] = (int) $row->total;
+        foreach ($this->monthlyCounts(clone $worksheets, 'created_at') as $row) $months[$row->period]['worksheets'] = (int) $row->total;
+        foreach ($this->monthlySums(clone $invoices, 'invoice_date', 'total_amount') as $row) $months[$row->period]['billed'] = (int) $row->total;
+        foreach ($this->monthlyPaymentSums(clone $payments) as $row) $months[$row->period]['paid'] = (int) $row->total;
+
+        $invoiceRows = (clone $invoices)->withSum('payments', 'amount')->get(['id', 'total_amount']);
+        $statusRows = (clone $worksheets)->selectRaw("COALESCE(completion_status, 'Belum lengkap') as label, COUNT(*) as total")
+            ->groupBy('label')->get();
+        $orderStatusRows = (clone $orders)->selectRaw("COALESCE(status, 'Belum diatur') as label, COUNT(*) as total")
+            ->groupBy('label')->get();
+        $types = (clone $worksheets)->selectRaw("COALESCE(service_name_snapshot, 'Layanan lain') as label, COUNT(*) as total")
+            ->groupBy('label')->orderByDesc('total')->limit(8)->get();
+        $recentOrders = $this->ppatOrders()->withCount('services')->latest()->limit(8)->get();
+
+        return [
+            'startDate' => $start->toDateString(), 'endDate' => $end->toDateString(),
+            'orderCount' => (clone $orders)->count(),
+            'worksheetCount' => (clone $worksheets)->count(),
+            'completeCount' => (clone $worksheets)->where('completion_status', 'Lengkap')->count(),
+            'invoiceCount' => $invoiceRows->count(),
+            'billedTotal' => (int) $invoiceRows->sum('total_amount'),
+            'paidTotal' => (int) $payments->sum('amount'),
+            'outstandingTotal' => (int) $invoiceRows->sum(fn ($invoice) => max(0, $invoice->total_amount - (int) $invoice->payments_sum_amount)),
+            'monthly' => array_values($months),
+            'worksheetStatuses' => $statusRows->values(),
+            'orderStatuses' => $orderStatusRows->values(),
+            'serviceTypes' => $types->values(),
+            'recentOrders' => $recentOrders,
+        ];
+    }
+
+    private function ppatOrders(): Builder
+    {
+        return Order::query()->where(fn (Builder $query) => $query
+            ->whereHas('services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhere(fn (Builder $custom) => $custom->whereNull('service_id')->whereNotNull('other_service')));
+    }
+
+    private function ppatWorkSheets(): Builder
+    {
+        return WorkSheet::query()->where(fn (Builder $query) => $this->wherePpatSheet($query));
+    }
+
+    private function wherePpatSheet(Builder $query): Builder
+    {
+        return $query->whereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhere(fn (Builder $custom) => $custom->whereNull('service_id')->whereHas('order', fn (Builder $order) => $order
+                ->whereHas('services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhere(fn (Builder $other) => $other->whereNull('service_id')->whereNotNull('other_service'))));
+    }
+
+    private function ppatInvoices(): Builder
+    {
+        return Invoice::query()->whereHas('workSheet', fn (Builder $sheet) => $this->wherePpatSheet($sheet));
+    }
+
+    private function monthlyCounts(Builder $query, string $dateColumn)
+    {
+        return $query->selectRaw($this->monthExpression($dateColumn).' as period, COUNT(*) as total')
+            ->groupBy('period')->get();
+    }
+
+    private function monthlySums(Builder $query, string $dateColumn, string $sumColumn)
+    {
+        return $query->selectRaw($this->monthExpression($dateColumn)." as period, SUM({$sumColumn}) as total")
+            ->groupBy('period')->get();
+    }
+
+    private function monthlyPaymentSums(Builder $query)
+    {
+        return $query->selectRaw($this->monthExpression('payment_date').' as period, SUM(amount) as total')
+            ->groupBy('period')->get();
+    }
+
+    private function monthExpression(string $column): string
+    {
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', {$column})",
+            'pgsql' => "TO_CHAR({$column}, 'YYYY-MM')",
+            default => "DATE_FORMAT({$column}, '%Y-%m')",
+        };
+    }
+
+    private function monthLabel(CarbonImmutable $date): string
+    {
+        $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        return $months[$date->month - 1].' '.$date->format('y');
     }
 
     public function service(Request $request, Service $service): View

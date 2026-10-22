@@ -21,6 +21,7 @@ class PpatReceiptDocumentTest extends TestCase
             'client_address_snapshot' => 'Jl. Merdeka No. 10',
             'service_name_snapshot' => 'Akta Jual Beli, Balik Nama',
             'object_location' => 'SHM No. 919, Desa Jatibarang Baru',
+            'internal_notes' => 'Konfirmasi jadwal tanda tangan.',
         ]);
         $order->setRelation('services', collect());
         $order->setRelation('files', collect([
@@ -38,9 +39,10 @@ class PpatReceiptDocumentTest extends TestCase
 
             $this->assertNotFalse($document);
             $text = html_entity_decode(strip_tags($document), ENT_QUOTES | ENT_XML1);
-            foreach (['Siti Aminah', '3201234567890001', '081234567890', 'Akta Jual Beli, Balik Nama', 'dari Notaris Putri Hilaliatul Badria Hakim, S.H., M.Kn.,', '1. KTP pemohon', '2. Sertifikat tanah'] as $expected) {
+            foreach (['Siti Aminah', '3201234567890001', '081234567890', 'Akta Jual Beli, Balik Nama', 'dari Notaris Putri Hilaliatul Badria Hakim, S.H., M.Kn.,', 'Catatan', 'Konfirmasi jadwal tanda tangan.', '1. KTP pemohon', '2. Sertifikat tanah'] as $expected) {
                 $this->assertStringContainsString($expected, $text);
             }
+            $this->assertLessThan(strpos($text, 'Dan berkas pendukung'), strpos($text, 'Catatan'));
             foreach (['(dari inputan', '${FILE_LIST}', '${OBJECT_LIST}', 'Fc. Keterangan Persetujuan IMB', 'Dan sebagainya', 'SHM No.'] as $templateExample) {
                 $this->assertStringNotContainsString($templateExample, $text);
             }

@@ -8,7 +8,6 @@ use App\Models\OrderFile;
 use App\Models\Service;
 use App\Models\WorkSheet;
 use App\Services\PpatReceiptDocument;
-use App\Services\WorkSheetCodeGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,9 +33,11 @@ class PpatOrderController extends Controller
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
+                ->addIndexColumn()
                 ->addColumn('status_control', fn (Order $order) => view('ppat.orders.status', compact('order'))->render())
                 ->addColumn('service_ids', fn (Order $order) => $order->services->pluck('id')->all())
                 ->addColumn('order_files', fn (Order $order) => $order->files->map->only(['id', 'label', 'original_name'])->values()->all())
+                ->addColumn('internal_notes', fn (Order $order) => $order->internal_notes)
                 ->addColumn('actions', fn (Order $order) => view('ppat.orders.actions', compact('order'))->render())
                 ->editColumn('created_at', fn (Order $order) => $order->created_at->format('d/m/Y'))
                 ->rawColumns(['status_control', 'actions'])
@@ -143,14 +144,13 @@ class PpatOrderController extends Controller
                 'related_parties' => $validated['related_parties'] ?? null,
                 'internal_notes' => $validated['internal_notes'] ?? null,
             ]);
+            $order->update([
+                'order_code' => sprintf('PHB-%s-%05d', $order->created_at->format('dmY'), $order->id),
+            ]);
 
             $order->services()->sync($this->servicePivotData($services));
 
-            $workSheetCode = app(WorkSheetCodeGenerator::class)->generate();
-            while (WorkSheet::where('code', $workSheetCode)->exists()) {
-                $workSheetCode = app(WorkSheetCodeGenerator::class)->generate();
-            }
-            $order->workSheet()->create(['code' => $workSheetCode]);
+            $this->syncWorkSheets($order, $services, $otherService);
 
             $this->storeFiles($request, $order);
 
@@ -162,7 +162,7 @@ class PpatOrderController extends Controller
 
     public function update(Request $request, Order $order): JsonResponse
     {
-        $order->load(['client', 'service']);
+        $order->load(['client', 'service', 'services']);
         abort_unless($this->isPpatOrder($order), 404);
 
         $validated = $request->validate([
@@ -173,9 +173,6 @@ class PpatOrderController extends Controller
             'client.phone' => ['required', 'string', 'max:24'],
             'client.email' => ['nullable', 'email', 'max:255'],
             'client.address' => ['required', 'string', 'max:5000'],
-            'services' => ['required_without:other_service', 'array', 'min:1'],
-            'services.*' => ['required', 'integer', 'distinct', Rule::exists('services', 'id')->where(fn ($query) => $query->where('service_type', 'PPAT'))],
-            'other_service' => ['nullable', 'required_without:services', 'string', 'max:255'],
             'title' => ['required', 'string', 'max:255'],
             'object_location' => ['nullable', 'string', 'max:5000'],
             'related_parties' => ['nullable', 'string', 'max:5000'],
@@ -184,27 +181,16 @@ class PpatOrderController extends Controller
             'files.*.label' => ['required_with:files.*.file', 'string', 'max:255'],
             'files.*.file' => ['required_with:files.*.label', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
         ], [
-            'services.required_without' => 'Pilih minimal satu jenis akta atau isi jenis akta lainnya.',
-            'services.min' => 'Pilih minimal satu jenis akta.',
-            'services.*.exists' => 'Jenis akta yang dipilih tidak tersedia untuk PPAT.',
             'client.nik.digits' => 'NIK harus terdiri dari tepat 16 digit angka.',
             'files.*.file.mimes' => 'Berkas harus berformat PDF, DOC, atau DOCX.',
             'files.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
         ]);
 
-        $services = $this->selectedServices($validated['services'] ?? []);
-        $otherService = $validated['other_service'] ?? null;
-        $primaryService = $services->first();
-
-        DB::transaction(function () use ($request, $order, $validated, $services, $otherService, $primaryService) {
+        DB::transaction(function () use ($request, $order, $validated) {
             $client = $order->client;
             $client->update($validated['client']);
 
             $order->update([
-                'service_id' => $primaryService?->id,
-                'other_service' => $otherService,
-                'service_code_snapshot' => $primaryService?->code,
-                'service_name_snapshot' => $this->serviceNameSnapshot($services, $otherService),
                 'client_name_snapshot' => $client->name,
                 'client_nik_snapshot' => $client->nik,
                 'client_type_snapshot' => $client->client_type,
@@ -217,7 +203,6 @@ class PpatOrderController extends Controller
                 'related_parties' => $validated['related_parties'] ?? null,
                 'internal_notes' => $validated['internal_notes'] ?? null,
             ]);
-            $order->services()->sync($this->servicePivotData($services));
             $this->storeFiles($request, $order);
         });
 
@@ -239,11 +224,11 @@ class PpatOrderController extends Controller
 
     public function destroy(Order $order): JsonResponse
     {
-        $order->load(['service', 'files', 'workSheet.files']);
+        $order->load(['service', 'files', 'workSheets.files']);
         abort_unless($this->isPpatOrder($order), 404);
 
         $paths = $order->files->pluck('path')
-            ->merge($order->workSheet?->files->pluck('path') ?? collect())
+            ->merge($order->workSheets->flatMap(fn ($sheet) => $sheet->files->pluck('path')))
             ->filter()
             ->unique()
             ->values();
@@ -337,6 +322,39 @@ class PpatOrderController extends Controller
                 'service_name_snapshot' => $service->name,
             ],
         ])->all();
+    }
+
+    private function syncWorkSheets(Order $order, Collection $services, ?string $otherService): void
+    {
+        $desired = $services->mapWithKeys(fn (Service $service) => [
+            'service:'.$service->id => ['service_id' => $service->id, 'name' => $service->name],
+        ]);
+        if (filled($otherService)) {
+            $desired->put('custom', ['service_id' => null, 'name' => $otherService]);
+        }
+
+        $sheets = $order->workSheets()->get();
+        $existing = $sheets->keyBy(fn (WorkSheet $sheet) => $sheet->service_id === null
+            ? 'custom'
+            : 'service:'.$sheet->service_id);
+
+        foreach ($desired as $key => $data) {
+            $worksheet = $existing->get($key);
+            if ($worksheet) {
+                if ($worksheet->service_name_snapshot !== $data['name']) {
+                    $worksheet->update(['service_name_snapshot' => $data['name']]);
+                }
+                continue;
+            }
+
+            $order->workSheets()->create([
+                'service_id' => $data['service_id'],
+                'service_name_snapshot' => $data['name'],
+                'completion_status' => 'Belum lengkap',
+            ]);
+        }
+
+        // Keep worksheets as historical records even if their service is later removed from the order.
     }
 
     private function storeFiles(Request $request, Order $order): void

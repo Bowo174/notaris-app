@@ -119,6 +119,8 @@ class PpatReceiptDocument
             }
         }
 
+        $this->insertInternalNotesRow($document, $xpath);
+
         $this->applyTypography($document, $xpath);
 
         if (! $zip->addFromString('word/document.xml', $document->saveXML())) {
@@ -126,6 +128,39 @@ class PpatReceiptDocument
             throw new RuntimeException('Template tanda terima gagal diproses.');
         }
         $zip->close();
+    }
+
+    private function insertInternalNotesRow(DOMDocument $document, DOMXPath $xpath): void
+    {
+        foreach ($xpath->query('//w:body//w:tbl') as $table) {
+            foreach ($xpath->query('./w:tr', $table) as $row) {
+                $rowText = '';
+                foreach ($xpath->query('.//w:t', $row) as $textNode) {
+                    $rowText .= $textNode->textContent;
+                }
+                if (! str_contains($rowText, 'Jenis Layanan')) {
+                    continue;
+                }
+
+                $noteRow = $row->cloneNode(true);
+                $cells = $xpath->query('./w:tc', $noteRow);
+                if ($cells->length < 3) {
+                    return;
+                }
+                foreach ([0 => 'Catatan', 1 => ':', 2 => '${INTERNAL_NOTES}'] as $index => $value) {
+                    $paragraph = $xpath->query('./w:p', $cells->item($index))->item(0);
+                    if ($paragraph) {
+                        $this->replaceParagraphText($document, $xpath, $paragraph, $value);
+                        foreach (array_slice(iterator_to_array($xpath->query('./w:p', $cells->item($index))), 1) as $extra) {
+                            $cells->item($index)->removeChild($extra);
+                        }
+                    }
+                }
+                $row->parentNode?->insertBefore($noteRow, $row->nextSibling);
+
+                return;
+            }
+        }
     }
 
     private function templateParagraph(string $text, Order $order): ?string
@@ -306,6 +341,7 @@ class PpatReceiptDocument
             'CLIENT_EMAIL' => $order->client_email_snapshot ?: '-',
             'CLIENT_ADDRESS' => $order->client_address_snapshot,
             'SERVICE_NAMES' => implode(', ', $services) ?: '-',
+            'INTERNAL_NOTES' => preg_replace('/\s+/u', ' ', trim($order->internal_notes ?: '-')),
         ];
     }
 

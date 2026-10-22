@@ -33,7 +33,7 @@
 
     <div class="table-responsive bg-white border rounded shadow-sm p-3">
         <table id="orders-table" class="table table-hover mb-0">
-            <thead class="thead-light"><tr><th>Pemohon</th><th>Judul Akta</th><th>Jenis Akta</th><th>Status</th><th>Berkas</th><th>Tanggal</th><th>Aksi</th><th>NIK</th></tr></thead>
+            <thead class="thead-light"><tr><th>No.</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Judul Akta</th><th>Jenis Akta</th><th>Status</th><th>Berkas</th><th>Tanggal</th><th>Catatan</th><th>Aksi</th><th>NIK</th></tr></thead>
         </table>
     </div>
 
@@ -59,10 +59,10 @@
                     <h3 class="h6 font-weight-bold border-bottom pb-2 mb-3">Detail Pemesanan</h3>
                     <div class="form-group"><label>Jenis Akta</label><div class="order-service-options border rounded p-2">
                         @foreach ($services as $service)
-                            <label class="custom-control custom-checkbox py-1 mb-1"><input class="custom-control-input edit-order-service" type="checkbox" name="services[]" value="{{ $service->id }}"><span class="custom-control-label">{{ $service->code }} - {{ $service->name }}</span></label>
+                            <label class="custom-control custom-checkbox py-1 mb-1"><input class="custom-control-input edit-order-service" type="checkbox" name="services[]" value="{{ $service->id }}" disabled><span class="custom-control-label">{{ $service->code }} - {{ $service->name }}</span></label>
                         @endforeach
-                    </div><small class="form-text text-muted">Pilih satu atau lebih jenis akta.</small></div>
-                    <div class="form-group"><label for="edit_other_service">Jenis Akta lainnya <span class="text-muted font-weight-normal">(opsional)</span></label><input id="edit_other_service" name="other_service" class="form-control" maxlength="255"></div>
+                    </div><small class="form-text text-muted">Jenis akta tidak dapat diubah setelah pemesanan dibuat. Untuk jenis akta tambahan, buat pemesanan baru.</small></div>
+                    <div class="form-group"><label for="edit_other_service">Jenis Akta lainnya</label><input id="edit_other_service" name="other_service" class="form-control" maxlength="255" readonly></div>
                     <div class="form-group"><label for="edit_order_title">Judul Akta</label><input id="edit_order_title" name="title" class="form-control" maxlength="255" required></div>
                     <div class="form-group"><label for="edit_object_location">Informasi objek / lokasi</label><textarea id="edit_object_location" name="object_location" class="form-control" rows="2"></textarea></div>
                     <div class="form-group"><label for="edit_related_parties">Pihak lain yang terlibat</label><textarea id="edit_related_parties" name="related_parties" class="form-control" rows="2"></textarea></div>
@@ -90,8 +90,10 @@
                 processing: true,
                 serverSide: true,
                 ajax: @json(route('ppat.orders.index')),
-                order: [[5, 'desc']],
+                order: [[7, 'desc']],
                 columns: [
+                    { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
+                    { data: 'order_code', name: 'order_code' },
                     {
                         data: 'client_name_snapshot', name: 'client_name_snapshot',
                         render: function (value, type, row) {
@@ -106,6 +108,7 @@
                     { data: 'status_control', name: 'status', orderable: false, searchable: false },
                     { data: 'files_count', name: 'files_count', searchable: false, className: 'text-center', render: value => `${value} berkas` },
                     { data: 'created_at', name: 'created_at' },
+                    { data: 'internal_notes', name: 'internal_notes', render: (value, type) => type === 'display' ? $('<div>').text(value || '-').html() : value || '' },
                     { data: 'actions', name: 'actions', orderable: false, searchable: false, className: 'text-center' },
                     { data: 'client_nik_snapshot', name: 'client_nik_snapshot', visible: false, orderable: false }
                 ],
@@ -145,7 +148,7 @@
                 if (!row) return;
                 form.action = @json(url('/ppat/pemesanan')) + '/' + row.id;
                 form.reset();
-                $('#editOrderReference').text(`Pemesanan #${row.id} · ${row.title || ''}`);
+                $('#editOrderReference').text(`${row.order_code || ''} · ${row.title || ''}`);
                 $('#editOrderErrors').addClass('d-none').empty();
                 $('#editNewFiles').empty();
                 editFileIndex = 0;
@@ -246,10 +249,16 @@
                 button.disabled = true;
                 errorBox.classList.add('d-none');
                 try {
+                    const payload = new FormData(form);
+                    payload.delete('services[]');
+                    form.querySelectorAll('.edit-order-service:checked').forEach(input => {
+                        payload.append('services[]', input.value);
+                    });
+
                     const response = await fetch(form.action, {
                         method: 'POST',
                         headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
-                        body: new FormData(form)
+                        body: payload
                     });
                     const result = await response.json();
                     if (!response.ok) {

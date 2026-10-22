@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use Carbon\CarbonInterface;
+
 class WorkSheetCodeGenerator
 {
-    public function generate(): string
+    public function generate(CarbonInterface $deedDate): string
     {
         $letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
         $suffix = '';
@@ -13,6 +15,6 @@ class WorkSheetCodeGenerator
             $suffix .= $letters[random_int(0, strlen($letters) - 1)];
         }
 
-        return 'PHB-'.now()->format('dmY').'-'.$suffix;
+        return 'PHB-'.$deedDate->format('dmY').'-'.$suffix;
     }
 }

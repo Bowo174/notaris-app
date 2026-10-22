@@ -1,0 +1,105 @@
+@extends('layouts.dashboard', ['role' => $role, 'dashboardRoute' => $dashboardRoute])
+@section('title', 'Lengkapi Lembar Kerja')
+@section('content')
+<div class="mb-4">
+    <a href="{{ route('ppat.work-sheets.index') }}" class="small">← Kembali ke Lembar Kerja</a>
+    <h1 class="h3 mt-2">Lengkapi Lembar Kerja</h1>
+    <p class="text-muted">{{ $sheet->order?->client_name_snapshot }} · {{ $sheet->order?->title }}</p>
+</div>
+@if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+@if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+<form method="post" action="{{ route('ppat.work-sheets.update', $sheet) }}" enctype="multipart/form-data" id="worksheet-form">
+    @csrf @method('PATCH')
+    <section class="card shadow-sm mb-4"><div class="card-body">
+        <details open><summary class="h5 font-weight-bold mb-3">Data Akta</summary>
+            <div class="form-row"><div class="form-group col-md-4"><label>Tanggal akta</label><input type="date" class="form-control" name="deed_date" value="{{ old('deed_date', $sheet->deed_date?->format('Y-m-d')) }}"></div>
+            <div class="form-group col-md-4"><label>Nomor akta</label><input class="form-control" name="deed_number" value="{{ old('deed_number', $sheet->deed_number) }}"></div>
+            <div class="form-group col-md-4"><label for="service_id">Jenis akta</label><select class="form-control" id="service_id" name="service_id" required>
+                @foreach($services as $service)<option value="{{ $service->id }}" @selected((string) old('service_id', $sheet->service_id ?? 'custom') === (string) $service->id)>{{ $service->code }} - {{ $service->name }}</option>@endforeach
+                <option value="custom" @selected(old('service_id', $sheet->service_id ?? 'custom') === 'custom')>Jenis Akta lainnya</option>
+            </select></div></div>
+            <div class="form-group {{ old('service_id', $sheet->service_id ?? 'custom') === 'custom' ? '' : 'd-none' }}" id="custom-service-field"><label for="custom_service_name">Nama Jenis Akta lainnya</label><input class="form-control" id="custom_service_name" name="custom_service_name" maxlength="255" value="{{ old('custom_service_name', $sheet->service_id === null ? $sheet->service_name_snapshot : '') }}"></div>
+            <div class="form-group"><label>Status kelengkapan lembar kerja</label><select class="form-control" name="completion_status" required><option value="Belum lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Belum lengkap')>Belum lengkap</option><option value="Lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Lengkap')>Lengkap</option></select></div>
+        </details>
+    </div></section>
+    <section class="card shadow-sm mb-4"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-center"><h2 class="h5 font-weight-bold">Para Pihak</h2><button type="button" class="btn btn-sm btn-outline-primary" id="add-party">+ Tambah pihak</button></div>
+        <p class="small text-muted mb-3">Maksimal 4 orang untuk setiap pihak.</p>
+        <div id="parties"></div>
+    </div></section>
+    <section class="card shadow-sm mb-4"><div class="card-body">
+        <details open><summary class="h5 font-weight-bold mb-3">Sertipikat dan Pajak</summary>
+            <div class="form-group"><label>Data sertipikat</label><textarea class="form-control" name="certificate_details" rows="3">{{ old('certificate_details', $sheet->certificate_details) }}</textarea></div>
+            <div class="form-group"><label>Letak Tanah dan Bangunan</label><textarea class="form-control" name="land_location" rows="2">{{ old('land_location', $sheet->land_location) }}</textarea></div>
+            <div class="form-row"><div class="form-group col-md-6"><label>Luas Tanah (m²)</label><input class="form-control" name="land_area" value="{{ old('land_area', $sheet->land_area) }}"></div>
+            <div class="form-group col-md-6"><label>Luas Bangunan (BGN) (m²)</label><input class="form-control" name="building_area" value="{{ old('building_area', $sheet->building_area) }}"></div></div>
+            <div class="form-row"><div class="form-group col-md-6"><label>Nilai transaksi (Rp)</label><input class="form-control money-input" name="transaction_value" value="{{ old('transaction_value', $sheet->transaction_value) }}"></div>
+            <div class="form-group col-md-6"><label>Nomor PBB (NOP)</label><input class="form-control" name="pbb_amount" id="pbb_amount" maxlength="24" placeholder="00.00.000.000.000-0000.0" value="{{ old('pbb_amount', $sheet->pbb_amount) }}"><small class="form-text text-muted">Format: 00.00.000.000.000-0000.0</small></div>
+            <div class="form-group col-md-6"><label>Tanggal BPHTB</label><input type="date" class="form-control" name="bphtb_date" value="{{ old('bphtb_date', $sheet->bphtb_date?->format('Y-m-d')) }}"></div>
+            <div class="form-group col-md-6"><label>BPHTB (Rp)</label><input class="form-control money-input" name="bphtb_amount" value="{{ old('bphtb_amount', $sheet->bphtb_amount) }}"></div>
+            <div class="form-group col-md-6"><label>Tanggal PPh</label><input type="date" class="form-control" name="pph_date" value="{{ old('pph_date', $sheet->pph_date?->format('Y-m-d')) }}"></div>
+            <div class="form-group col-md-6"><label>PPh (Rp)</label><input class="form-control money-input" name="pph_amount" value="{{ old('pph_amount', $sheet->pph_amount) }}"></div></div>
+        </details>
+    </div></section>
+    <section class="card shadow-sm mb-4"><div class="card-body"><h2 class="h5 font-weight-bold">Berkas lainnya</h2>
+        @foreach($sheet->files->where('category', 'other') as $file)<a class="d-block mb-2" target="_blank" rel="noopener" href="{{ route('ppat.work-sheets.files.preview', $file) }}">{{ $file->label }} · {{ $file->original_name }}</a>@endforeach
+        <div id="other-documents"></div><button type="button" class="btn btn-sm btn-outline-primary" id="add-other-file">+ Tambah berkas lainnya</button>
+        <small class="d-block text-muted mt-2">PDF, DOC, atau DOCX; maksimal 10 MB per file dan 20 file per penyimpanan. Simpan untuk melanjutkan unggahan berikutnya.</small>
+    </div></section>
+    <button class="btn btn-primary mb-4" type="submit"><i class="fas fa-save mr-1"></i>Simpan lembar kerja</button>
+</form>
+<div class="person-drawer-backdrop" id="drawer-backdrop"></div><aside class="person-drawer" id="person-drawer" aria-label="Dokumen pihak">
+    <div class="d-flex justify-content-between align-items-center mb-4"><h2 class="h5 mb-0" id="drawer-title">Dokumen pihak</h2><button type="button" class="btn btn-sm btn-light" id="close-drawer" aria-label="Tutup">✕</button></div>
+    <div id="person-documents"></div><button type="button" class="btn btn-outline-primary btn-block mb-3" id="add-person-file">+ Tambah berkas</button>
+    <button type="button" class="btn btn-primary btn-block" id="save-person-documents"><i class="fas fa-save mr-1"></i>Simpan dokumen</button>
+    <p class="small text-muted mt-3">PDF, DOC, atau DOCX; maksimal 10 MB per file. Maksimal 20 file per penyimpanan, dapat dilanjutkan dengan penyimpanan berikutnya.</p>
+</aside>
+<style>
+.person-drawer{position:fixed;z-index:1051;top:0;right:0;width:min(440px,92vw);height:100vh;background:#fff;box-shadow:-8px 0 28px #0002;padding:1.5rem;overflow:auto;transform:translateX(105%);transition:transform .25s ease}.person-drawer.open{transform:translateX(0)}
+.person-drawer-backdrop{position:fixed;z-index:1050;inset:0;background:#0006;opacity:0;visibility:hidden;transition:.25s}.person-drawer-backdrop.open{opacity:1;visibility:visible}
+.party-card{border:1px solid #dee2e6;border-radius:.35rem;padding:1rem;margin-bottom:1rem}.person-card{background:#f8f9fc;border:1px solid #e3e6f0;border-radius:.35rem;padding:1rem;margin:.75rem 0}
+</style>
+<script>
+(() => {
+ const serviceSelect=document.getElementById('service_id'),customServiceField=document.getElementById('custom-service-field'),customServiceName=document.getElementById('custom_service_name');
+ const toggleCustomService=()=>{const custom=serviceSelect.value==='custom';customServiceField.classList.toggle('d-none',!custom);customServiceName.required=custom};serviceSelect.addEventListener('change',toggleCustomService);toggleCustomService();
+ const root=document.getElementById('parties'), sheet=@json($sheet), old=@json(old('parties'));
+ const existingFiles=sheet.files||[];
+ const legacy=p=>!p?[]:(p.people||[p]);
+ const initial=old||sheet.parties||[{people:legacy(sheet.party_one)},{people:legacy(sheet.party_two)}];
+ let partyCount=0,docCount=0,activePerson=null;
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+ function addPerson(container, partyIndex, data={}) {if(container.querySelectorAll('.person-card').length>=4)return;const i=container.querySelectorAll('.person-card').length, card=document.createElement('div');card.className='person-card';
+ card.innerHTML=`<div class="d-flex justify-content-between"><strong>Orang ${i+1}</strong><button type="button" class="btn btn-sm btn-link text-danger remove-person">Hapus</button></div><div class="form-row mt-2">
+ <div class="form-group col-md-4"><label>Jenis</label><select class="form-control" name="parties[${partyIndex}][people][${i}][type]"><option value="">Pilih jenis</option><option value="perorangan">Perorangan</option><option value="badan_usaha">Badan usaha / badan hukum</option><option value="lembaga_non_ahu">Lembaga / badan non AHU</option></select></div>
+ <div class="form-group col-md-8"><label>Nama</label><input class="form-control" name="parties[${partyIndex}][people][${i}][name]" value="${esc(data.name)}"></div>
+ <div class="form-group col-md-6 person-birth-place"><label>Tempat lahir</label><input class="form-control" name="parties[${partyIndex}][people][${i}][birth_place]" value="${esc(data.birth_place||data.birth_info)}"></div><div class="form-group col-md-6 person-birth-date"><label>Tanggal lahir</label><input type="date" class="form-control" name="parties[${partyIndex}][people][${i}][birth_date]" value="${esc(data.birth_date)}"></div>
+ <div class="form-group col-md-6 person-establishment-document"><label>SK Pendirian/Perubahan</label><input class="form-control" name="parties[${partyIndex}][people][${i}][establishment_document]" value="${esc(data.establishment_document)}"></div><div class="form-group col-md-6 person-establishment-date"><label>Tanggal Pendirian / Perubahan</label><input type="date" class="form-control" name="parties[${partyIndex}][people][${i}][establishment_date]" value="${esc(data.establishment_date)}"></div><div class="form-group col-md-6 person-business-license"><label>NIB / perizinan lainnya</label><input class="form-control business-license-input" name="parties[${partyIndex}][people][${i}][business_license]" value="${esc(data.business_license)}" maxlength="15"></div>
+ <div class="form-group col-md-6"><label>NIK / nomor identitas</label><input class="form-control identity-input" name="parties[${partyIndex}][people][${i}][identity]" value="${esc(data.identity)}" inputmode="numeric" maxlength="16" pattern="[0-9]{1,16}" title="NIK harus berupa angka dan maksimal 16 digit"></div><div class="form-group col-md-6"><label>Alamat</label><input class="form-control" name="parties[${partyIndex}][people][${i}][address]" value="${esc(data.address)}"></div></div>
+ <button type="button" class="btn btn-sm btn-outline-secondary person-docs">Lengkapi dokumen</button> <span class="small text-muted doc-count">${(data.documents||[]).length} berkas tersimpan</span>`;
+  card.querySelector('select').value=data.type||'';card.querySelector('.identity-input').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,16)});card.querySelector('.business-license-input').addEventListener('input',e=>{e.target.value=e.target.value.slice(0,15)});const togglePersonFields=()=>{const legal=['badan_usaha','lembaga_non_ahu'].includes(card.querySelector('select').value);card.querySelector('.person-birth-place').classList.toggle('d-none',legal);card.querySelector('.person-birth-date').classList.toggle('d-none',legal);card.querySelector('.person-establishment-document').classList.toggle('d-none',!legal);card.querySelector('.person-establishment-date').classList.toggle('d-none',!legal);card.querySelector('.person-business-license').classList.toggle('d-none',!legal)};card.querySelector('select').addEventListener('change',togglePersonFields);togglePersonFields();card.dataset.party=partyIndex;card.dataset.person=i;card.dataset.saved=JSON.stringify(data.documents||[]);card.querySelector('.remove-person').onclick=()=>{card.remove();container.dispatchEvent(new Event('peoplechange'))};card.querySelector('.person-docs').onclick=()=>openDrawer(card);container.append(card); }
+ function addParty(data={}) {const pi=partyCount++, section=document.createElement('div');section.className='party-card';section.innerHTML=`<div class="d-flex justify-content-between"><h3 class="h6 mb-3">Pihak ${pi+1}</h3><button type="button" class="btn btn-sm btn-link text-danger remove-party">Hapus pihak</button></div><div class="people"></div><button type="button" class="btn btn-sm btn-outline-secondary add-person">+ Tambah orang</button><span class="small text-muted ml-2 person-limit d-none">Maksimal 4 orang per pihak.</span>`;const people=section.querySelector('.people'),addPersonButton=section.querySelector('.add-person'),limitMessage=section.querySelector('.person-limit'),updatePersonLimit=()=>{const reached=people.querySelectorAll('.person-card').length>=4;addPersonButton.disabled=reached;limitMessage.classList.toggle('d-none',!reached)};(data.people||[]).slice(0,4).forEach((p,personIndex)=>{p.documents=existingFiles.filter(f=>f.category===`party_${pi}_person_${personIndex}`);addPerson(people,pi,p)});addPersonButton.onclick=()=>{addPerson(people,pi);updatePersonLimit()};people.addEventListener('peoplechange',updatePersonLimit);section.querySelector('.remove-party').onclick=()=>section.remove();root.append(section);updatePersonLimit(); }
+ initial.forEach(addParty);document.getElementById('add-party').onclick=()=>addParty({people:[{}]});
+ document.querySelectorAll('.money-input').forEach(input=>{input.value=input.value?new Intl.NumberFormat('id-ID').format(input.value):'';input.addEventListener('input',()=>{const n=input.value.replace(/\D/g,'');input.value=n?new Intl.NumberFormat('id-ID').format(n):''})});
+ const pbb=document.getElementById('pbb_amount');pbb.addEventListener('input',()=>{const digits=pbb.value.replace(/\D/g,'').slice(0,18);const parts=[digits.slice(0,2),digits.slice(2,4),digits.slice(4,7),digits.slice(7,10),digits.slice(10,13),digits.slice(13,17),digits.slice(17,18)].filter(Boolean);let formatted=parts.slice(0,5).join('.');if(parts.length>5)formatted+='-'+parts[5];if(parts.length>6)formatted+='.'+parts[6];pbb.value=formatted});
+ document.getElementById('worksheet-form').addEventListener('submit',()=>document.querySelectorAll('.money-input').forEach(i=>i.value=i.value.replace(/\D/g,'')));
+  function openDrawer(card){activePerson=card;document.getElementById('drawer-title').textContent=`Dokumen ${card.querySelector('strong').textContent} · Pihak ${Number(card.dataset.party)+1}`;const box=document.getElementById('person-documents');if(box.dataset.owner!==`${card.dataset.party}-${card.dataset.person}`){box.innerHTML='';(JSON.parse(card.dataset.saved||'[]')).forEach(f=>box.insertAdjacentHTML('beforeend',`<a class="d-block mb-2" href="${@json(url('/ppat/lembar-kerja/berkas'))}/${f.id}" target="_blank">${esc(f.label)} · ${esc(f.original_name)}</a>`));box.dataset.owner=`${card.dataset.party}-${card.dataset.person}`;box.dataset.next=0}document.getElementById('person-drawer').classList.add('open');document.getElementById('drawer-backdrop').classList.add('open')}
+ function closeDrawer(){document.getElementById('person-drawer').classList.remove('open');document.getElementById('drawer-backdrop').classList.remove('open')}
+ document.getElementById('close-drawer').onclick=closeDrawer;document.getElementById('drawer-backdrop').onclick=closeDrawer;
+   document.getElementById('add-person-file').onclick=()=>{const box=document.getElementById('person-documents');if(box.querySelectorAll('.pending-person-file').length>=20){alert('Maksimal 20 file per penyimpanan. Simpan file yang sudah dipilih untuk melanjutkan unggahan.');return}const n=Number(box.dataset.next||0),row=document.createElement('div');row.className='border rounded p-3 mb-2 pending-person-file';row.innerHTML=`<div class="form-group"><label>Nama file</label><input required type="text" class="form-control"></div><div class="form-group"><label>Upload file</label><input required type="file" accept=".pdf,.doc,.docx" class="form-control-file"></div><button type="button" class="btn btn-sm btn-link text-danger">Hapus</button>`;row.querySelector('button').onclick=()=>row.remove();box.append(row);box.dataset.next=n+1;};
+   document.getElementById('save-person-documents').onclick=async()=>{
+    const box=document.getElementById('person-documents'),button=document.getElementById('save-person-documents'),rows=[...box.querySelectorAll('.pending-person-file')];
+    if(!rows.length){closeDrawer();return}
+    if(rows.some(row=>!row.querySelector('input[type=text]').value.trim()||!row.querySelector('input[type=file]').files.length)){alert('Isi nama berkas dan pilih file untuk setiap dokumen.');return}
+    const body=new FormData();body.append('party_index',activePerson.dataset.party);body.append('person_index',activePerson.dataset.person);
+    rows.forEach((row,index)=>{body.append(`documents[${index}][label]`,row.querySelector('input[type=text]').value);body.append(`documents[${index}][file]`,row.querySelector('input[type=file]').files[0])});
+    button.disabled=true;button.textContent='Menyimpan...';
+    try{const response=await fetch(@json(route('ppat.work-sheets.person-documents.store',$sheet)),{method:'POST',headers:{'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},body});const result=await response.json();if(!response.ok)throw new Error(Object.values(result.errors||{}).flat().join(' · ')||result.message||'Dokumen gagal disimpan.');
+     result.files.forEach(file=>{box.insertAdjacentHTML('afterbegin',`<a class="d-block mb-2 saved-person-file" href="${esc(file.url)}" target="_blank" rel="noopener">${esc(file.label)} · ${esc(file.original_name)}</a>`);const saved=JSON.parse(activePerson.dataset.saved||'[]');saved.push(file);activePerson.dataset.saved=JSON.stringify(saved)});
+     rows.forEach(row=>row.remove());activePerson.querySelector('.doc-count').textContent=`${JSON.parse(activePerson.dataset.saved).length} berkas tersimpan`;
+    }catch(error){alert(error.message)}finally{button.disabled=false;button.innerHTML='<i class="fas fa-save mr-1"></i>Simpan dokumen'}
+   };
+ let otherIndex=0;document.getElementById('add-other-file').onclick=()=>{const box=document.getElementById('other-documents');if(box.children.length>=20){alert('Maksimal 20 file per penyimpanan. Simpan lembar kerja untuk melanjutkan unggahan.');return}const n=otherIndex++,row=document.createElement('div');row.className='border rounded p-3 mb-2';row.innerHTML=`<div class="form-group"><label>Nama berkas</label><input required class="form-control" name="documents[${n}][label]"></div><div class="form-group"><label>File</label><input required type="file" accept=".pdf,.doc,.docx" class="form-control-file" name="documents[${n}][file]"></div><button type="button" class="btn btn-sm btn-link text-danger">Hapus</button>`;row.querySelector('button').onclick=()=>row.remove();box.append(row)};
+})();
+</script>
+@endsection

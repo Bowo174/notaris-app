@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\WorkSheet;
 use App\Models\WorkSheetFile;
+use App\Models\Service;
+use App\Services\PpatMonthlyReportDocument;
+use App\Services\WorkSheetCodeGenerator;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\QrCode;
@@ -13,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
@@ -22,31 +26,36 @@ class PpatWorkSheetController extends Controller
     public function index(Request $request): View|JsonResponse
     {
         $query = WorkSheet::query()
-            ->with(['order.service', 'order.client'])
+            ->with(['order.service', 'order.client', 'service'])
             ->orderByDesc('work_sheets.id')
-            ->whereHas('order', function ($orders) {
-                $orders->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
-                    ->orWhere(fn ($custom) => $custom->whereNull('service_id')->whereNotNull('other_service'));
+            ->where(function ($sheets) {
+                $sheets->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
+                    ->orWhere(function ($custom) {
+                        $custom->whereNull('work_sheets.service_id')->whereHas('order', function ($orders) {
+                            $orders->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
+                                ->orWhere(fn ($other) => $other->whereNull('service_id')->whereNotNull('other_service'));
+                        });
+                    });
             });
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
                 ->addIndexColumn()
                 ->editColumn('deed_date', fn (WorkSheet $sheet) => $sheet->deed_date?->format('d/m/Y') ?? '-')
-                ->editColumn('deed_name', fn (WorkSheet $sheet) => $sheet->order?->service_name_snapshot ?: ($sheet->deed_name ?: '-'))
+                ->addColumn('service_name', fn (WorkSheet $sheet) => $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-')
+                ->addColumn('order_code', fn (WorkSheet $sheet) => $sheet->order?->order_code ?? '-')
                 ->addColumn('order_title', fn (WorkSheet $sheet) => $sheet->order?->title ?? '-')
                 ->addColumn('client_name', fn (WorkSheet $sheet) => $sheet->order?->client_name_snapshot ?? '-')
-                ->addColumn('party_one_name', fn (WorkSheet $sheet) => data_get($sheet->party_one, 'name') ?: '-')
-                ->addColumn('party_two_name', fn (WorkSheet $sheet) => data_get($sheet->party_two, 'name') ?: '-')
-                ->addColumn('certificate_status', fn (WorkSheet $sheet) => filled($sheet->certificate_details) ? 'Terisi' : 'Belum')
-                ->addColumn('tax_status', fn (WorkSheet $sheet) => [
-                    'pph' => $sheet->pph_amount !== null,
-                    'bphtb' => $sheet->bphtb_amount !== null,
-                ])
-                ->addColumn('code_label', fn (WorkSheet $sheet) => $sheet->code)
+                ->addColumn('party_one_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[0] ?? $sheet->party_one))
+                ->addColumn('party_two_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[1] ?? $sheet->party_two))
+                ->addColumn('certificate_display', fn (WorkSheet $sheet) => $sheet->certificate_details ?: '-')
+                ->addColumn('completion_status', fn (WorkSheet $sheet) => $sheet->completion_status ?: 'Belum lengkap')
+                ->addColumn('pph_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->pph_amount, $sheet->pph_date))
+                ->addColumn('bphtb_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->bphtb_amount, $sheet->bphtb_date))
+                ->addColumn('code_label', fn (WorkSheet $sheet) => $sheet->completion_status === 'Lengkap' ? $sheet->code : null)
                 ->editColumn('code', fn (WorkSheet $sheet) => view('ppat.work-sheets.code', compact('sheet'))->render())
                 ->addColumn('actions', fn (WorkSheet $sheet) => view('ppat.work-sheets.action', compact('sheet'))->render())
-                ->rawColumns(['code', 'actions'])
+                ->rawColumns(['code', 'actions', 'completion_status'])
                 ->toJson();
         }
 
@@ -56,9 +65,66 @@ class PpatWorkSheetController extends Controller
         ]);
     }
 
+    public function monthlyReports(Request $request): View|JsonResponse
+    {
+        $filters = $request->validate([
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
+        $month = (int) ($filters['month'] ?? now()->month);
+        $year = (int) ($filters['year'] ?? now()->year);
+        $query = $this->ppatReportQuery()->where('completion_status', 'Lengkap')
+            ->whereYear('deed_date', $year)->whereMonth('deed_date', $month);
+
+        if ($request->ajax()) {
+            return DataTables::eloquent($query)
+                ->addIndexColumn()
+                ->editColumn('deed_date', fn (WorkSheet $sheet) => $sheet->deed_date?->format('d/m/Y') ?? '-')
+                ->addColumn('service_name', fn (WorkSheet $sheet) => $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-')
+                ->addColumn('order_code', fn (WorkSheet $sheet) => $sheet->order?->order_code ?? '-')
+                ->addColumn('client_name', fn (WorkSheet $sheet) => $sheet->order?->client_name_snapshot ?? '-')
+                ->addColumn('party_one_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[0] ?? $sheet->party_one))
+                ->addColumn('party_two_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[1] ?? $sheet->party_two))
+                ->addColumn('actions', fn (WorkSheet $sheet) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('ppat.work-sheets.show', $sheet)).'" title="Detail"><i class="fas fa-eye" aria-hidden="true"></i></a>')
+                ->rawColumns(['actions'])
+                ->toJson();
+        }
+
+        return view('ppat.reports.monthly', [
+            'role' => 'PPAT',
+            'dashboardRoute' => 'ppat.dashboard',
+            'month' => $month,
+            'year' => $year,
+            'months' => ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+        ]);
+    }
+
+    public function downloadMonthlyReport(Request $request, PpatMonthlyReportDocument $reportDocument)
+    {
+        $filters = $request->validate([
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+
+        if (! class_exists(\ZipArchive::class)) {
+            return back()->with('report_error', 'Fitur unduh Word membutuhkan ekstensi PHP ZIP. Aktifkan ekstensi tersebut lalu mulai ulang server web.');
+        }
+
+        $sheet = $this->ppatReportQuery()->where('completion_status', 'Lengkap')
+            ->whereYear('deed_date', $filters['year'])->whereMonth('deed_date', $filters['month'])
+            ->orderBy('deed_number')->first();
+
+        if (! $sheet) return back()->with('report_error', 'Tidak ada lembar kerja berstatus Lengkap pada bulan tersebut.');
+
+        $path = $reportDocument->generate($sheet);
+        return response()->download($path, sprintf('Ringkasan-PPAT-%04d-%02d.docx', $filters['year'], $filters['month']), [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend(true);
+    }
+
     public function show(WorkSheet $workSheet): View
     {
-        $workSheet->load(['order.service', 'order.client', 'order.creator', 'files']);
+        $workSheet->load(['order.service', 'order.client', 'order.creator', 'service', 'files']);
         abort_unless($this->isPpatSheet($workSheet), 404);
 
         return view('ppat.work-sheets.show', [
@@ -68,10 +134,28 @@ class PpatWorkSheetController extends Controller
         ]);
     }
 
+    public function edit(WorkSheet $workSheet): View
+    {
+        $workSheet->load(['order.service', 'order.client', 'service', 'files']);
+        abort_unless($this->isPpatSheet($workSheet), 404);
+        $usedServiceIds = $workSheet->order->services()->pluck('services.id')
+            ->reject(fn ($id) => (int) $id === (int) $workSheet->service_id)
+            ->all();
+
+        return view('ppat.work-sheets.edit', [
+            'role' => 'PPAT',
+            'dashboardRoute' => 'ppat.dashboard',
+            'sheet' => $workSheet,
+            'services' => Service::query()->where('service_type', 'PPAT')
+                ->whereNotIn('id', $usedServiceIds)->orderBy('name')->get(['id', 'code', 'name']),
+        ]);
+    }
+
     public function downloadQr(WorkSheet $workSheet)
     {
-        $workSheet->load('order.service');
+        $workSheet->load(['order.service', 'service']);
         abort_unless($this->isPpatSheet($workSheet), 404);
+        abort_unless($workSheet->completion_status === 'Lengkap' && filled($workSheet->code), 404);
 
         $path = route('ppat.work-sheets.show', ['workSheet' => $workSheet->code], false);
         $url = rtrim(config('app.url'), '/').'/'.ltrim($path, '/');
@@ -103,47 +187,144 @@ class PpatWorkSheetController extends Controller
 
     public function update(Request $request, WorkSheet $workSheet): RedirectResponse|JsonResponse
     {
-        $workSheet->load('order.service');
+        $workSheet->load(['order.service', 'order.services', 'service']);
         abort_unless($this->isPpatSheet($workSheet), 404);
 
         $validated = $request->validate([
-            'deed_date' => ['nullable', 'date'],
-            'deed_number' => ['nullable', 'string', 'max:100'],
-            'party_one.type' => ['nullable', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
-            'party_one.name' => ['nullable', 'string', 'max:255'],
-            'party_one.birth_info' => ['nullable', 'string', 'max:255'],
-            'party_one.identity' => ['nullable', 'string', 'max:100'],
-            'party_one.address' => ['nullable', 'string', 'max:2000'],
-            'party_two.type' => ['nullable', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
-            'party_two.name' => ['nullable', 'string', 'max:255'],
-            'party_two.birth_info' => ['nullable', 'string', 'max:255'],
-            'party_two.identity' => ['nullable', 'string', 'max:100'],
-            'party_two.address' => ['nullable', 'string', 'max:2000'],
-            'certificate_details' => ['nullable', 'string', 'max:5000'],
+            'service_id' => ['required', 'string', function ($attribute, $value, $fail) use ($workSheet) {
+                if ($value === 'custom') {
+                    $duplicateCustom = $workSheet->service_id !== null
+                        && $workSheet->order->workSheets()->whereNull('service_id')->where('id', '<>', $workSheet->id)->exists();
+                    if ($duplicateCustom) $fail('Pemesanan ini sudah memiliki lembar kerja Jenis Akta lainnya.');
+                    return;
+                }
+
+                if (! ctype_digit($value) || ! Service::query()->whereKey($value)->where('service_type', 'PPAT')->exists()) {
+                    $fail('Pilih jenis akta PPAT yang valid.');
+                    return;
+                }
+
+                $alreadyOnOrder = $workSheet->service_id !== (int) $value
+                    && ($workSheet->order->services()->where('services.id', $value)->exists()
+                        || $workSheet->order->workSheets()->where('service_id', $value)->where('id', '<>', $workSheet->id)->exists());
+                if ($alreadyOnOrder) $fail('Jenis akta tersebut sudah tercatat pada pemesanan ini.');
+            }],
+            'custom_service_name' => ['required_if:service_id,custom', 'nullable', 'string', 'max:255'],
+            'deed_date' => ['required_if:completion_status,Lengkap', 'nullable', 'date'],
+            'deed_number' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:100'],
+            'completion_status' => ['required', Rule::in(['Lengkap', 'Belum lengkap'])],
+            'parties' => ['required_if:completion_status,Lengkap', 'array', 'min:2', 'max:20'],
+            'parties.*.people' => ['required_if:completion_status,Lengkap', 'array', 'min:1', 'max:4'],
+            'parties.*.people.*.type' => ['nullable', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
+            'parties.*.people.*.name' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:255'],
+            'parties.*.people.*.birth_place' => ['nullable', 'string', 'max:255'],
+            'parties.*.people.*.birth_date' => ['nullable', 'date'],
+            'parties.*.people.*.establishment_document' => ['nullable', 'string', 'max:255'],
+            'parties.*.people.*.establishment_date' => ['nullable', 'date'],
+            'parties.*.people.*.business_license' => ['nullable', 'string', 'max:15'],
+            'parties.*.people.*.identity' => ['nullable', 'regex:/^[0-9]{1,16}$/'],
+            'parties.*.people.*.address' => ['nullable', 'string', 'max:2000'],
+            'certificate_details' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:5000'],
+            'land_location' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:5000'],
+            'land_area' => ['nullable', 'string', 'max:100'],
+            'building_area' => ['nullable', 'string', 'max:100'],
             'transaction_value' => ['nullable', 'integer', 'min:0'],
-            'pbb_amount' => ['nullable', 'integer', 'min:0'],
+            'pbb_amount' => ['nullable', 'regex:/^[0-9]{2}\.[0-9]{2}\.[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{4}\.[0-9]$/'],
             'bphtb_amount' => ['nullable', 'integer', 'min:0'],
+            'bphtb_date' => ['nullable', 'date'],
             'pph_amount' => ['nullable', 'integer', 'min:0'],
+            'pph_date' => ['nullable', 'date'],
             'documents' => ['sometimes', 'array', 'max:20'],
-            'documents.*.category' => ['required_with:documents.*.file', Rule::in(['akta', 'party_one', 'party_two', 'certificate', 'pbb', 'bphtb', 'pph', 'other'])],
             'documents.*.label' => ['required_with:documents.*.file', 'string', 'max:255'],
             'documents.*.file' => ['required_with:documents.*.label', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+            'person_documents.*.*.label' => ['required_with:person_documents.*.*.file', 'string', 'max:255'],
+            'person_documents.*.*.file' => ['required_with:person_documents.*.*.label', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
         ], [
+            'parties.*.people.*.identity.regex' => 'NIK harus berupa angka dan tidak boleh lebih dari 16 digit.',
+            'parties.*.people.*.business_license.max' => 'NIB / perizinan lainnya maksimal 15 karakter.',
+            'pbb_amount.regex' => 'Nomor PBB harus menggunakan format 00.00.000.000.000-0000.0.',
+            'deed_date.required_if' => 'Tanggal akta wajib diisi sebelum status dinyatakan lengkap.',
+            'deed_number.required_if' => 'Nomor akta wajib diisi sebelum status dinyatakan lengkap.',
+            'parties.required_if' => 'Lengkapi data Para Pihak sebelum status dinyatakan lengkap.',
+            'parties.*.people.max' => 'Setiap pihak hanya dapat memiliki maksimal 4 orang.',
+            'certificate_details.required_if' => 'Lengkapi data sertipikat sebelum status dinyatakan lengkap.',
+            'land_location.required_if' => 'Lengkapi letak tanah dan bangunan sebelum status dinyatakan lengkap.',
+            'documents.max' => 'Maksimal 20 berkas lainnya per penyimpanan lembar kerja.',
             'documents.*.file.mimes' => 'Berkas harus berformat PDF, DOC, atau DOCX.',
             'documents.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
         ]);
 
-        $workSheet->update([
-            'deed_date' => $validated['deed_date'] ?? null,
-            'deed_number' => $validated['deed_number'] ?? null,
-            'party_one' => $this->cleanParty($validated['party_one'] ?? []),
-            'party_two' => $this->cleanParty($validated['party_two'] ?? []),
-            'certificate_details' => $validated['certificate_details'] ?? null,
-            'transaction_value' => $validated['transaction_value'] ?? null,
-            'pbb_amount' => $validated['pbb_amount'] ?? null,
-            'bphtb_amount' => $validated['bphtb_amount'] ?? null,
-            'pph_amount' => $validated['pph_amount'] ?? null,
-        ]);
+        $nextService = $validated['service_id'] === 'custom'
+            ? null
+            : Service::query()->whereKey($validated['service_id'])->firstOrFail();
+        $nextServiceId = $nextService?->id;
+        $nextServiceName = $nextService?->name ?? $validated['custom_service_name'];
+        $previousDate = $workSheet->deed_date?->format('Y-m-d');
+        DB::transaction(function () use ($workSheet, $validated, $nextService, $nextServiceId, $nextServiceName) {
+            $order = $workSheet->order;
+            $previousServiceId = $workSheet->service_id;
+
+            if ($previousServiceId !== $nextServiceId) {
+                if ($previousServiceId !== null) $order->services()->detach($previousServiceId);
+                if ($nextService) {
+                    $order->services()->syncWithoutDetaching([$nextService->id => [
+                        'service_code_snapshot' => $nextService->code,
+                        'service_name_snapshot' => $nextService->name,
+                    ]]);
+                }
+            }
+
+            if ($previousServiceId === null || $nextServiceId === null) {
+                $order->other_service = $nextServiceId === null ? $nextServiceName : null;
+            }
+
+            $services = $order->services()->orderBy('order_services.id')->get();
+            $primaryService = $services->firstWhere('id', $order->service_id) ?? $services->first();
+            $serviceNames = $services->pluck('name')->all();
+            if (filled($order->other_service)) $serviceNames[] = $order->other_service;
+
+            $order->service_id = $primaryService?->id;
+            $order->service_code_snapshot = $primaryService?->code;
+            $order->service_name_snapshot = implode(', ', array_unique($serviceNames));
+            $order->save();
+
+            $workSheet->update([
+                'service_id' => $nextServiceId,
+                'service_name_snapshot' => $nextServiceName,
+                'deed_date' => $validated['deed_date'] ?? null,
+                'deed_number' => $validated['deed_number'] ?? null,
+                'completion_status' => $validated['completion_status'],
+                'parties' => $this->cleanAllParties($validated['parties'] ?? [], $workSheet),
+                'party_one' => null,
+                'party_two' => null,
+                'certificate_details' => $validated['certificate_details'] ?? null,
+                'land_location' => $validated['land_location'] ?? null,
+                'land_area' => $validated['land_area'] ?? null,
+                'building_area' => $validated['building_area'] ?? null,
+                'transaction_value' => $validated['transaction_value'] ?? null,
+                'pbb_amount' => $validated['pbb_amount'] ?? null,
+                'bphtb_amount' => $validated['bphtb_amount'] ?? null,
+                'bphtb_date' => $validated['bphtb_date'] ?? null,
+                'pph_amount' => $validated['pph_amount'] ?? null,
+                'pph_date' => $validated['pph_date'] ?? null,
+            ]);
+        });
+
+        if ($validated['completion_status'] === 'Lengkap' && blank($workSheet->code)) {
+            $generator = app(WorkSheetCodeGenerator::class);
+            do {
+                $code = $generator->generate($workSheet->deed_date);
+            } while (WorkSheet::where('code', $code)->exists());
+            $workSheet->update(['code' => $code]);
+        } elseif ($validated['completion_status'] !== 'Lengkap' && filled($workSheet->code)) {
+            $workSheet->update(['previous_code' => $workSheet->code, 'code' => null]);
+        } elseif ($validated['completion_status'] === 'Lengkap' && $previousDate !== $workSheet->deed_date?->format('Y-m-d')) {
+            $generator = app(WorkSheetCodeGenerator::class);
+            do {
+                $code = $generator->generate($workSheet->deed_date);
+            } while (WorkSheet::where('code', $code)->exists());
+            $workSheet->update(['previous_code' => $workSheet->code, 'code' => $code]);
+        }
 
         foreach ($request->file('documents', []) as $index => $document) {
             $file = $document['file'] ?? null;
@@ -152,7 +333,7 @@ class PpatWorkSheetController extends Controller
             }
             $path = $file->store("work-sheet-files/{$workSheet->id}", 'local');
             $workSheet->files()->create([
-                'category' => $validated['documents'][$index]['category'],
+                'category' => 'other',
                 'label' => $validated['documents'][$index]['label'],
                 'original_name' => $file->getClientOriginalName(),
                 'path' => $path,
@@ -161,11 +342,79 @@ class PpatWorkSheetController extends Controller
             ]);
         }
 
+        foreach ($request->file('person_documents', []) as $partyIndex => $people) {
+            foreach ($people as $personIndex => $document) {
+                $file = $document['file'] ?? null;
+                if (! $file) continue;
+                $path = $file->store("work-sheet-files/{$workSheet->id}", 'local');
+                $workSheet->files()->create([
+                    'category' => "party_{$partyIndex}_person_{$personIndex}",
+                    'label' => $validated['person_documents'][$partyIndex][$personIndex]['label'],
+                    'original_name' => $file->getClientOriginalName(),
+                    'path' => $path,
+                    'mime_type' => $file->getMimeType() ?: 'application/octet-stream',
+                    'size' => $file->getSize(),
+                ]);
+            }
+        }
+
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Lembar kerja berhasil disimpan.']);
         }
 
         return back()->with('success', 'Lembar kerja berhasil diperbarui.');
+    }
+
+    public function storePersonDocuments(Request $request, WorkSheet $workSheet): JsonResponse
+    {
+        $workSheet->load('order.service');
+        abort_unless($this->isPpatSheet($workSheet), 404);
+
+        $validated = $request->validate([
+            'party_index' => ['required', 'integer', 'min:0', 'max:19'],
+            'person_index' => ['required', 'integer', 'min:0', 'max:3'],
+            'documents' => ['required', 'array', 'min:1', 'max:20'],
+            'documents.*.label' => ['required', 'string', 'max:255'],
+            'documents.*.file' => ['required', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+        ], [
+            'documents.max' => 'Maksimal 20 berkas pihak dalam satu kali penyimpanan.',
+            'documents.*.file.mimes' => 'Berkas harus berformat PDF, DOC, atau DOCX.',
+            'documents.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
+        ]);
+
+        $created = [];
+        foreach ($request->file('documents', []) as $index => $upload) {
+            $path = $upload['file']->store("work-sheet-files/{$workSheet->id}", 'local');
+            $file = $workSheet->files()->create([
+                'category' => "party_{$validated['party_index']}_person_{$validated['person_index']}",
+                'label' => $validated['documents'][$index]['label'],
+                'original_name' => $upload['file']->getClientOriginalName(),
+                'path' => $path,
+                'mime_type' => $upload['file']->getMimeType() ?: 'application/octet-stream',
+                'size' => $upload['file']->getSize(),
+            ]);
+            $created[] = [
+                'id' => $file->id,
+                'label' => $file->label,
+                'original_name' => $file->original_name,
+                'url' => route('ppat.work-sheets.files.preview', $file),
+            ];
+        }
+
+        return response()->json(['message' => 'Dokumen pihak berhasil disimpan.', 'files' => $created]);
+    }
+
+    public function downloadSummary(WorkSheet $workSheet, PpatMonthlyReportDocument $reportDocument)
+    {
+        $workSheet->load(['order.service', 'service']);
+        abort_unless($this->isPpatSheet($workSheet), 404);
+        abort_unless($workSheet->completion_status === 'Lengkap' && filled($workSheet->code) && $workSheet->deed_date, 404);
+
+        $path = $reportDocument->generate($workSheet);
+
+        return response()->download($path, $reportDocument->filename($workSheet), [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend(true);
     }
 
     public function previewFile(WorkSheetFile $workSheetFile)
@@ -181,15 +430,72 @@ class PpatWorkSheetController extends Controller
         ], $isPdf ? 'inline' : 'attachment');
     }
 
-    private function cleanParty(array $party): ?array
+    private function cleanPartyGroup(array $party, ?array $existing = null): ?array
     {
-        $party = array_filter($party, fn ($value) => filled($value));
+        $inputPeople = $party['people'] ?? [];
+        if (! $inputPeople && $existing) {
+            $inputPeople = isset($existing['people']) ? $existing['people'] : [$existing];
+        }
+        $people = collect($inputPeople)->map(function ($person, $index) use ($existing) {
+            $oldPeople = isset($existing['people']) ? $existing['people'] : ($existing ? [$existing] : []);
+            $person['documents'] = $oldPeople[$index]['documents'] ?? ($person['documents'] ?? []);
+            $person = array_filter($person, fn ($value) => filled($value));
+            return $person ?: null;
+        })->filter()->values()->all();
 
-        return $party ?: null;
+        return $people ? ['people' => $people] : null;
+    }
+
+    private function cleanAllParties(array $parties, WorkSheet $sheet): ?array
+    {
+        if (! $parties && $sheet->parties) return $sheet->parties;
+        $existing = $sheet->parties ?: array_values(array_filter([
+            $sheet->party_one ? (isset($sheet->party_one['people']) ? $sheet->party_one : ['people' => [$sheet->party_one]]) : null,
+            $sheet->party_two ? (isset($sheet->party_two['people']) ? $sheet->party_two : ['people' => [$sheet->party_two]]) : null,
+        ]));
+        $result = [];
+        foreach (array_values($parties) as $index => $party) {
+            $clean = $this->cleanPartyGroup($party, $existing[$index] ?? null);
+            if ($clean) $result[] = $clean;
+        }
+        return $result ?: null;
+    }
+
+    private function partyNames(?array $party): string
+    {
+        $people = isset($party['people']) ? $party['people'] : ($party ? [$party] : []);
+        return collect($people)->pluck('name')->filter()->implode(', ') ?: '-';
+    }
+
+    private function ppatReportQuery()
+    {
+        return WorkSheet::query()->with(['order.service', 'order.client', 'service'])
+            ->where(function ($sheets) {
+                $sheets->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
+                    ->orWhere(function ($custom) {
+                        $custom->whereNull('work_sheets.service_id')->whereHas('order', function ($orders) {
+                            $orders->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
+                                ->orWhere(fn ($other) => $other->whereNull('service_id')->whereNotNull('other_service'));
+                        });
+                    });
+            });
+    }
+
+    private function taxDisplay($amount, $date): string
+    {
+        if ($amount === null && ! $date) return '-';
+        $parts = [];
+        if ($amount !== null) $parts[] = 'Rp '.number_format((int) $amount, 0, ',', '.');
+        if ($date) $parts[] = $date->format('d/m/Y');
+        return implode(' · ', $parts);
     }
 
     private function isPpatSheet(WorkSheet $workSheet): bool
     {
+        if ($workSheet->service_id !== null) {
+            return $workSheet->service?->service_type === 'PPAT';
+        }
+
         return $workSheet->order?->service?->service_type === 'PPAT'
             || ($workSheet->order?->service_id === null && filled($workSheet->order?->other_service));
     }
