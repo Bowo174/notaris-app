@@ -12,7 +12,7 @@ class Order extends Model
     public const STATUSES = ['Konsultasi', 'Dalam proses', 'Selesai'];
 
     protected $fillable = [
-        'order_code', 'client_profile_id', 'service_id', 'other_service', 'created_by', 'client_name_snapshot',
+        'order_code', 'client_profile_id', 'service_id', 'other_service', 'process_type', 'created_by', 'client_name_snapshot',
         'service_code_snapshot', 'service_name_snapshot',
         'client_nik_snapshot', 'client_type_snapshot', 'represented_party_snapshot',
         'client_phone_snapshot', 'client_email_snapshot', 'client_address_snapshot', 'title',

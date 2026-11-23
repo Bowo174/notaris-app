@@ -21,6 +21,24 @@ use Yajra\DataTables\Facades\DataTables;
 
 class PpatOrderController extends Controller
 {
+    private const NON_AKTA_REQUEST_TYPES = [
+        'Pengukuran',
+        'Konversi / Pendaftaran Hak',
+        'Pendaftaran Hak Milik Sarusun',
+        'Pendaftaran Tanah Wakaf',
+        'Pendaftaran Pemindahan Hak',
+        'Pendaftaran Perubahan Hak',
+        'Pemecahan / Penggabungan Hak',
+        'Pendaftaran Hak Tanggungan',
+        'Roya atas Hak Tanggungan',
+        'Penerbitan Sertipikat Pengganti',
+        'Surat Keterangan Pendaftaran Tanah',
+        'Pengecekan Sertipikat',
+        'Pencatatan',
+        'Surat Keterangan Perubahan Penggunaan Tanah',
+        'Pendaftaran Penataan Batas / Ganti Blanko',
+    ];
+
     public function index(Request $request): View|JsonResponse
     {
         $query = Order::query()
@@ -54,6 +72,7 @@ class PpatOrderController extends Controller
     {
         return view('ppat.orders.create', $this->context() + [
             'services' => Service::query()->where('service_type', 'PPAT')->orderBy('name')->get(['id', 'code', 'name']),
+            'nonAktaRequestTypes' => self::NON_AKTA_REQUEST_TYPES,
             'selectedClient' => old('client_profile_id')
                 ? ClientProfile::find(old('client_profile_id'))
                 : null,
@@ -95,9 +114,12 @@ class PpatOrderController extends Controller
             'client.phone' => ['required_if:client_mode,new', 'nullable', 'string', 'max:24'],
             'client.email' => ['nullable', 'email', 'max:255'],
             'client.address' => ['required_if:client_mode,new', 'nullable', 'string', 'max:5000'],
-            'services' => ['required_without:other_service', 'array', 'min:1'],
+            'has_other_process' => ['nullable', 'boolean'],
+            'process_type' => ['nullable', 'required_if:has_other_process,1', 'prohibited_unless:has_other_process,1', Rule::in(['Akta', 'Non-Akta'])],
+            'services' => ['nullable', 'required_without_all:other_service,process_request', 'prohibited_if:process_type,Non-Akta', 'array', 'min:1'],
             'services.*' => ['required', 'integer', 'distinct', Rule::exists('services', 'id')->where(fn ($query) => $query->where('service_type', 'PPAT'))],
-            'other_service' => ['nullable', 'required_without:services', 'string', 'max:255'],
+            'other_service' => ['nullable', 'required_if:process_type,Akta', 'prohibited_if:process_type,Non-Akta', 'string', 'max:255'],
+            'process_request' => ['required_if:process_type,Non-Akta', 'prohibited_if:process_type,Akta', Rule::in(self::NON_AKTA_REQUEST_TYPES)],
             'title' => ['required', 'string', 'max:255'],
             'object_location' => ['nullable', 'string', 'max:5000'],
             'related_parties' => ['nullable', 'string', 'max:5000'],
@@ -106,20 +128,27 @@ class PpatOrderController extends Controller
             'files.*.label' => ['required_with:files.*.file', 'string', 'max:255'],
             'files.*.file' => ['required_with:files.*.label', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
         ], [
-            'services.required_without' => 'Pilih minimal satu jenis akta atau isi jenis akta lainnya.',
+            'services.required_without_all' => 'Pilih minimal satu jenis akta atau lengkapi proses lainnya.',
             'services.min' => 'Pilih minimal satu jenis akta.',
+            'services.prohibited_if' => 'Pilihan jenis akta standar tidak dapat digabung dengan proses Non-Akta.',
+            'process_request.required_if' => 'Pilih jenis permohonan Non-Akta.',
+            'process_request.in' => 'Jenis permohonan Non-Akta tidak valid.',
+            'other_service.required_if' => 'Isi jenis akta lainnya.',
             'services.*.exists' => 'Jenis akta yang dipilih tidak tersedia untuk PPAT.',
             'client.nik.digits' => 'NIK harus terdiri dari tepat 16 digit angka.',
             'files.*.file.mimes' => 'Berkas harus berformat PDF, DOC, atau DOCX.',
             'files.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
         ]);
 
+        $processType = $validated['process_type'] ?? 'Akta';
         $services = $this->selectedServices($validated['services'] ?? []);
-        $otherService = $validated['other_service'] ?? null;
+        $otherService = $processType === 'Non-Akta'
+            ? $validated['process_request']
+            : ($validated['other_service'] ?? null);
         $primaryService = $services->first();
         $serviceNameSnapshot = $this->serviceNameSnapshot($services, $otherService);
 
-        $order = DB::transaction(function () use ($request, $validated, $services, $otherService, $primaryService, $serviceNameSnapshot) {
+        $order = DB::transaction(function () use ($request, $validated, $services, $otherService, $processType, $primaryService, $serviceNameSnapshot) {
             $client = $validated['client_mode'] === 'existing'
                 ? ClientProfile::findOrFail($validated['client_profile_id'])
                 : ClientProfile::create($validated['client']);
@@ -128,6 +157,7 @@ class PpatOrderController extends Controller
                 'client_profile_id' => $client->id,
                 'service_id' => $primaryService?->id,
                 'other_service' => $otherService,
+                'process_type' => $processType,
                 'created_by' => $request->user()->id,
                 'service_code_snapshot' => $primaryService?->code,
                 'service_name_snapshot' => $serviceNameSnapshot,
@@ -344,6 +374,7 @@ class PpatOrderController extends Controller
                 if ($worksheet->service_name_snapshot !== $data['name']) {
                     $worksheet->update(['service_name_snapshot' => $data['name']]);
                 }
+
                 continue;
             }
 

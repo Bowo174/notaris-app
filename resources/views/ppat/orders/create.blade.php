@@ -16,7 +16,8 @@
 
 @section('content')
     <div class="mb-4">
-        <a href="{{ route('ppat.orders.index') }}" class="small text-primary"><i class="fas fa-arrow-left mr-1"></i>Kembali ke
+        <a href="{{ route('ppat.orders.index') }}" class="small text-primary"><i class="fas fa-arrow-left mr-1"></i>Kembali
+            ke
             pemesanan</a>
         <h1 class="h3 mt-2 mb-1 text-gray-800">Tambah Pemesanan</h1>
         <p class="mb-0 text-gray-600">Catat permintaan layanan dan data pemohonnya.</p>
@@ -36,8 +37,8 @@
     <form method="POST" action="{{ route('ppat.orders.store') }}" enctype="multipart/form-data">
         @csrf
         <section class="bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
-            <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold"
-                    type="button" data-toggle="collapse" data-target="#client-section-fields" aria-expanded="true"
+            <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold" type="button"
+                    data-toggle="collapse" data-target="#client-section-fields" aria-expanded="true"
                     aria-controls="client-section-fields">Client / Pemohon <i class="fas fa-chevron-up ml-1"
                         aria-hidden="true"></i></button></h2>
             <div id="client-section-fields" class="collapse show">
@@ -71,15 +72,18 @@
                     <div class="form-group col-md-6"><label for="client_type">Tipe client</label><select id="client_type"
                             name="client[client_type]" class="form-control">
                             <option value="">Pilih tipe client</option>
-                            <option value="perorangan" @selected(old('client.client_type') === 'perorangan')>Perorangan</option>
-                            <option value="badan_usaha" @selected(old('client.client_type') === 'badan_usaha')>Badan usaha / badan hukum</option>
-                            <option value="lembaga_non_ahu" @selected(old('client.client_type') === 'lembaga_non_ahu')>Lembaga / badan / perkumpulan non AHU</option>
+                            <option value="perorangan" @selected(old('client.client_type') === 'perorangan')>Perorangan
+                            </option>
+                            <option value="badan_usaha" @selected(old('client.client_type') === 'badan_usaha')>Badan usaha /
+                                badan hukum</option>
+                            <option value="lembaga_non_ahu" @selected(old('client.client_type') === 'lembaga_non_ahu')>Lembaga
+                                / badan / perkumpulan non AHU</option>
                         </select>
                     </div>
                     <div class="form-group col-md-6"><label for="client_nik">NIK / nomor identitas</label>
-                        <input
-                            id="client_nik" name="client[nik]" value="{{ old('client.nik') }}" class="form-control"
-                            maxlength="16" inputmode="numeric" autocomplete="off" aria-describedby="client-nik-help"></div>
+                        <input id="client_nik" name="client[nik]" value="{{ old('client.nik') }}" class="form-control"
+                            maxlength="16" inputmode="numeric" autocomplete="off" aria-describedby="client-nik-help">
+                    </div>
                     <small id="client-nik-help" class="form-text text-muted">Masukkan tepat 16 digit angka.</small>
                     <div class="form-group col-md-6"><label for="represented_party_name">Nama pihak yang diwakili <span
                                 class="text-muted font-weight-normal">(opsional)</span></label><input
@@ -92,15 +96,16 @@
                             name="client[email]" type="email" value="{{ old('client.email') }}" class="form-control"
                             maxlength="255"></div>
                     <div class="form-group col-12"><label for="client_address">Alamat</label>
-                        <textarea id="client_address" name="client[address]" class="form-control" rows="3">{{ old('client.address') }}</textarea>
+                        <textarea id="client_address" name="client[address]" class="form-control"
+                            rows="3">{{ old('client.address') }}</textarea>
                     </div>
                 </div>
             </div>
         </section>
 
         <section class="bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
-            <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold"
-                    type="button" data-toggle="collapse" data-target="#order-section-fields" aria-expanded="true"
+            <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold" type="button"
+                    data-toggle="collapse" data-target="#order-section-fields" aria-expanded="true"
                     aria-controls="order-section-fields">Detail Pemesanan <i class="fas fa-chevron-up ml-1"
                         aria-hidden="true"></i></button></h2>
             <div id="order-section-fields" class="collapse show">
@@ -109,19 +114,55 @@
                     <input id="service-filter" type="search" class="form-control mb-2" placeholder="Cari jenis akta">
                     <div id="service-options" class="border rounded p-2" style="max-height: 240px; overflow-y: auto;">
                         @foreach ($services as $service)
-                            <label class="custom-control custom-checkbox py-1 service-option" data-search="{{ strtolower($service->code.' '.$service->name) }}">
-                                <input class="custom-control-input" type="checkbox" name="services[]" value="{{ $service->id }}" @checked(in_array((string) $service->id, array_map('strval', old('services', []))))>
+                            <label class="custom-control custom-checkbox py-1 service-option"
+                                data-search="{{ strtolower($service->code . ' ' . $service->name) }}">
+                                <input class="custom-control-input" type="checkbox" name="services[]" value="{{ $service->id }}"
+                                    @checked(in_array((string) $service->id, array_map('strval', old('services', []))))>
                                 <span class="custom-control-label">{{ $service->code }} - {{ $service->name }}</span>
                             </label>
                         @endforeach
                     </div>
                     <small class="form-text text-muted">Pilih satu atau lebih jenis akta.</small>
                 </div>
-                <div class="form-group"><label for="other_service">Jenis Akta lainnya <span class="text-muted font-weight-normal">(opsional)</span></label><input id="other_service" name="other_service" class="form-control" maxlength="255" value="{{ old('other_service') }}"></div>
-                <div class="form-group"><label for="title">Judul Akta</label><input id="title"
-                        name="title" value="{{ old('title') }}" class="form-control" maxlength="255" required></div>
+                <div class="custom-control custom-checkbox mb-3">
+                    <input class="custom-control-input" type="checkbox" id="has_other_process" name="has_other_process"
+                        value="1" @checked(old('has_other_process'))>
+                    <label class="custom-control-label" for="has_other_process">Ada proses yang lainnya?</label>
+                </div>
+                <div id="other-process-fields" class="border rounded p-3 mb-3" @if (!old('has_other_process')) hidden @endif>
+                    <fieldset class="form-group mb-3">
+                        <legend class="col-form-label pt-0">Apakah data ini termasuk Akta atau Non-Akta?</legend>
+                        <div class="custom-control custom-radio custom-control-inline">
+                            <input class="custom-control-input" type="radio" id="process_type_akta" name="process_type"
+                                value="Akta" @checked(old('process_type', 'Akta') === 'Akta')>
+                            <label class="custom-control-label" for="process_type_akta">Akta</label>
+                        </div>
+                        <div class="custom-control custom-radio custom-control-inline">
+                            <input class="custom-control-input" type="radio" id="process_type_non_akta" name="process_type"
+                                value="Non-Akta" @checked(old('process_type') === 'Non-Akta')>
+                            <label class="custom-control-label" for="process_type_non_akta">Non-Akta</label>
+                        </div>
+                    </fieldset>
+                    <div id="other-deed-field" class="form-group mb-0">
+                        <label for="other_service">Jenis Akta Lainnya</label>
+                        <input id="other_service" name="other_service" class="form-control" maxlength="255"
+                            value="{{ old('other_service') }}">
+                    </div>
+                    <div id="non-akta-field" class="form-group mb-0" hidden>
+                        <label for="process_request">Jenis Permohonan</label>
+                        <select id="process_request" name="process_request" class="form-control">
+                            <option value="">Pilih jenis permohonan</option>
+                            @foreach ($nonAktaRequestTypes as $requestType)
+                                <option value="{{ $requestType }}" @selected(old('process_request') === $requestType)>{{ $requestType }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group"><label id="title-label" for="title">{{ old('process_type') === 'Non-Akta' ? 'Judul Proses' : 'Judul Akta' }}</label><input id="title" name="title"
+                        value="{{ old('title') }}" class="form-control" maxlength="255" required></div>
                 <div class="form-group"><label for="object_location">Informasi objek / lokasi</label>
-                    <textarea id="object_location" name="object_location" class="form-control" rows="2">{{ old('object_location') }}</textarea>
+                    <textarea id="object_location" name="object_location" class="form-control"
+                        rows="2">{{ old('object_location') }}</textarea>
                 </div>
                 <div class="form-group"><label for="related_parties">Pihak lain yang terlibat <span
                             class="text-muted font-weight-normal">(opsional)</span></label>
@@ -129,7 +170,8 @@
                         placeholder="Nama dan peran pihak terkait">{{ old('related_parties') }}</textarea>
                 </div>
                 <div class="form-group mb-0"><label for="internal_notes">Catatan internal</label>
-                    <textarea id="internal_notes" name="internal_notes" class="form-control" rows="2">{{ old('internal_notes') }}</textarea>
+                    <textarea id="internal_notes" name="internal_notes" class="form-control"
+                        rows="2">{{ old('internal_notes') }}</textarea>
                 </div>
             </div>
         </section>
@@ -153,13 +195,22 @@
 
 @push('scripts')
     <script>
-        (function() {
+        (function () {
             const mode = document.getElementById('client-mode');
             const existing = document.getElementById('existing-client-fields');
             const fresh = document.getElementById('new-client-fields');
             const requiredFields = ['client_name', 'client_type', 'client_phone', 'client_address'];
             const serviceFilter = document.getElementById('service-filter');
             const nikInput = document.getElementById('client_nik');
+            const hasOtherProcess = document.getElementById('has_other_process');
+            const otherProcessFields = document.getElementById('other-process-fields');
+            const processTypeInputs = document.querySelectorAll('[name="process_type"]');
+            const otherDeedField = document.getElementById('other-deed-field');
+            const nonAktaField = document.getElementById('non-akta-field');
+            const otherService = document.getElementById('other_service');
+            const processRequest = document.getElementById('process_request');
+            const titleLabel = document.getElementById('title-label');
+            const serviceInputs = document.querySelectorAll('#service-options input[name="services[]"]');
 
             nikInput.addEventListener('input', function () {
                 nikInput.value = nikInput.value.replace(/\D/g, '').slice(0, 16);
@@ -185,12 +236,36 @@
                 });
             });
 
+            function updateProcessFields() {
+                const isShown = hasOtherProcess.checked;
+                const processType = document.querySelector('[name="process_type"]:checked')?.value || 'Akta';
+                const isNonAkta = isShown && processType === 'Non-Akta';
+                otherProcessFields.hidden = !isShown;
+                otherDeedField.hidden = !isShown || isNonAkta;
+                nonAktaField.hidden = !isNonAkta;
+                processTypeInputs.forEach(input => {
+                    input.required = isShown;
+                    input.disabled = !isShown;
+                });
+                otherService.required = isShown && !isNonAkta;
+                otherService.disabled = !isShown || isNonAkta;
+                processRequest.required = isNonAkta;
+                processRequest.disabled = !isNonAkta;
+                serviceInputs.forEach(input => { input.disabled = isNonAkta; });
+                serviceFilter.disabled = isNonAkta;
+                titleLabel.textContent = isNonAkta ? 'Judul Proses' : 'Judul Akta';
+            }
+
+            hasOtherProcess.addEventListener('change', updateProcessFields);
+            processTypeInputs.forEach(input => input.addEventListener('change', updateProcessFields));
+            updateProcessFields();
+
             const search = document.getElementById('client-search');
             const results = document.getElementById('client-search-results');
             const selectedId = document.getElementById('client_profile_id');
             const selectedLabel = document.getElementById('selected-client');
             let searchTimer;
-            search.addEventListener('input', function() {
+            search.addEventListener('input', function () {
                 window.clearTimeout(searchTimer);
                 selectedId.value = '';
                 selectedLabel.textContent = '';
@@ -199,14 +274,14 @@
                     results.replaceChildren();
                     return;
                 }
-                searchTimer = window.setTimeout(async function() {
+                searchTimer = window.setTimeout(async function () {
                     try {
                         const response = await fetch(
                             `{{ route('ppat.orders.clients.search') }}?q=${encodeURIComponent(term)}`, {
-                                headers: {
-                                    Accept: 'application/json'
-                                }
-                            });
+                            headers: {
+                                Accept: 'application/json'
+                            }
+                        });
                         if (!response.ok) throw new Error('Pencarian client gagal.');
                         const clients = await response.json();
                         results.replaceChildren();
@@ -218,14 +293,14 @@
                             results.appendChild(empty);
                             return;
                         }
-                        clients.forEach(function(client) {
+                        clients.forEach(function (client) {
                             const option = document.createElement('button');
                             option.type = 'button';
                             option.className =
                                 'list-group-item list-group-item-action text-left';
                             option.textContent =
                                 `${client.name} · ${client.nik || 'Tanpa NIK'} · ${client.phone}`;
-                            option.addEventListener('click', function() {
+                            option.addEventListener('click', function () {
                                 selectedId.value = client.id;
                                 selectedLabel.textContent =
                                     `Terpilih: ${client.name}${client.nik ? ` · ${client.nik}` : ''}`;
@@ -245,7 +320,7 @@
             });
 
             let fileIndex = 0;
-            document.getElementById('add-order-file').addEventListener('click', function() {
+            document.getElementById('add-order-file').addEventListener('click', function () {
                 const row = document.createElement('div');
                 row.className = 'row align-items-end border-top pt-3 mt-3';
                 row.innerHTML =
