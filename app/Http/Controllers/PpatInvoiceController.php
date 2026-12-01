@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Invoice;
-use App\Models\InvoicePayment;
+use App\Models\Order;
 use App\Models\WorkSheet;
 use App\Services\PpatInvoiceDocument;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,16 +20,28 @@ class PpatInvoiceController extends Controller
 {
     public function index(Request $request): View|JsonResponse
     {
-        $query = Invoice::query()->with(['order', 'workSheet.service', 'items', 'payments'])->whereNotNull('work_sheet_id')
-            ->whereHas('workSheet', fn (Builder $sheet) => $sheet->whereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
-                ->orWhere(fn (Builder $custom) => $custom->whereNull('service_id')->whereHas('order', fn (Builder $order) => $order->whereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT')))))
+        $query = Invoice::query()->with(['order.processes', 'orderProcess', 'workSheet.service', 'workSheet.orderProcess', 'items', 'payments'])
+            ->where(fn (Builder $invoice) => $invoice->whereHas('orderProcess.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('orderProcess.order.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('orderProcess.order.services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('order.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('order.services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('order.processes.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('order', fn (Builder $order) => $order->whereNull('service_id')->whereNotNull('other_service'))
+                ->orWhereHas('workSheet', fn (Builder $sheet) => $sheet->whereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                    ->orWhere(fn (Builder $custom) => $custom->whereNull('service_id')->whereHas('order', fn (Builder $order) => $order
+                        ->whereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                        ->orWhereHas('services', fn (Builder $service) => $service->where('service_type', 'PPAT'))))))
             ->latest('invoices.id');
         if ($request->ajax()) {
             return DataTables::eloquent($query)
                 ->addIndexColumn()
                 ->addColumn('order_code', fn (Invoice $invoice) => $invoice->order?->order_code ?? '-')
                 ->addColumn('client_name', fn (Invoice $invoice) => $invoice->order?->client_name_snapshot ?? '-')
-                ->addColumn('service_name', fn (Invoice $invoice) => $invoice->workSheet?->service_name_snapshot ?? '-')
+                ->addColumn('order_process_id', fn (Invoice $invoice) => $invoice->order_process_id ?: $invoice->workSheet?->order_process_id)
+                ->addColumn('billing_order_id', fn (Invoice $invoice) => $invoice->billing_order_id)
+                ->addColumn('service_name', fn (Invoice $invoice) => $invoice->transaction_name ?: $invoice->orderProcess?->name_snapshot ?: $invoice->workSheet?->service_name_snapshot ?: '-')
+                ->addColumn('process_type', fn (Invoice $invoice) => $invoice->orderProcess?->process_type ?? $invoice->workSheet?->orderProcess?->process_type ?? $this->orderProcessTypes($invoice->order))
                 ->addColumn('paid_amount', fn (Invoice $invoice) => $invoice->payments->sum('amount'))
                 ->addColumn('remaining_amount', fn (Invoice $invoice) => max(0, $invoice->total_amount - $invoice->payments->sum('amount')))
                 ->addColumn('actions', fn (Invoice $invoice) => view('ppat.invoices.actions', compact('invoice'))->render())
@@ -37,45 +49,54 @@ class PpatInvoiceController extends Controller
                 ->toJson();
         }
 
-        $workSheets = WorkSheet::query()->with(['order', 'service', 'invoice'])
-            ->where(fn (Builder $q) => $q->whereHas('service', fn (Builder $s) => $s->where('service_type', 'PPAT'))
-                ->orWhere(fn (Builder $other) => $other->whereNull('service_id')->whereHas('order', fn (Builder $o) => $o->whereHas('service', fn (Builder $s) => $s->where('service_type', 'PPAT')))))
+        $orders = Order::query()->with(['processes', 'service', 'services'])->withCount('invoices')
+            ->whereHas('processes')
+            ->where(fn (Builder $order) => $order->whereHas('services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhereHas('service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+                ->orWhere(fn (Builder $custom) => $custom->whereNull('service_id')->whereNotNull('other_service')))
             ->latest('id')->get();
-        $workSheets->each(fn (WorkSheet $sheet) => $sheet->setAttribute('invoice_parties', $this->invoiceParties($sheet)));
 
-        return view('ppat.invoices.index', ['role' => 'PPAT', 'dashboardRoute' => 'ppat.dashboard', 'workSheets' => $workSheets]);
+        return view('ppat.invoices.index', ['role' => 'PPAT', 'dashboardRoute' => 'ppat.dashboard', 'orders' => $orders, 'workSheets' => collect()]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $data = $this->validated($request);
-        $sheet = WorkSheet::with(['order', 'service'])->findOrFail($data['work_sheet_id']);
-        abort_unless($this->isPpatSheet($sheet), 404);
-        $this->assertInvoiceParties($sheet, $data);
+        $order = Order::with('processes')->findOrFail($data['order_id']);
+        abort_unless($this->isPpatOrder($order), 404);
+        if (Invoice::where('order_id', $order->id)->exists()) {
+            throw ValidationException::withMessages(['order_id' => 'Pemesanan ini sudah memiliki invoice.']);
+        }
 
-        $invoice = DB::transaction(function () use ($data, $sheet) {
-            $invoice = Invoice::create($this->invoiceFields($data, $sheet) + [
-                'order_id' => $sheet->order_id,
+        $invoice = DB::transaction(function () use ($data, $order) {
+            $invoice = Invoice::create($this->invoiceFields($data, $order) + [
+                'order_id' => $order->id,
+                'billing_order_id' => $order->id,
                 'invoice_number' => $this->newInvoiceNumber(),
             ]);
             $this->replaceItems($invoice, $data['items']);
+
             return $invoice;
         });
 
-        return response()->json(['message' => 'Invoice per jenis akta berhasil dibuat.', 'id' => $invoice->id]);
+        return response()->json(['message' => 'Invoice untuk Pemesanan berhasil dibuat.', 'id' => $invoice->id]);
     }
 
     public function update(Request $request, Invoice $invoice): JsonResponse
     {
         $data = $this->validated($request, $invoice);
-        $sheet = WorkSheet::with(['order', 'service'])->findOrFail($invoice->work_sheet_id);
-        abort_unless($this->isPpatSheet($sheet), 404);
-        $this->assertInvoiceParties($sheet, $data);
+        $order = Order::with('processes')->findOrFail($data['order_id']);
+        abort_unless($this->isPpatOrder($order), 404);
         $newTotal = array_sum(array_column($this->calculateItems($data['items']), 'amount'));
         abort_if($invoice->payments()->sum('amount') > $newTotal, 422, 'Total invoice tidak boleh lebih kecil dari pembayaran yang sudah dicatat.');
 
-        DB::transaction(function () use ($invoice, $data, $sheet) {
-            $invoice->update($this->invoiceFields($data, $sheet));
+        DB::transaction(function () use ($invoice, $data, $order) {
+            $invoice->update(array_merge($this->invoiceFields($data, $order), [
+                'order_id' => $order->id,
+                'billing_order_id' => $invoice->billing_order_id,
+                'work_sheet_id' => $invoice->work_sheet_id,
+                'order_process_id' => $invoice->order_process_id,
+            ]));
             $this->replaceItems($invoice, $data['items']);
         });
 
@@ -98,26 +119,29 @@ class PpatInvoiceController extends Controller
 
     public function download(Invoice $invoice, PpatInvoiceDocument $document)
     {
-        $invoice->load(['order', 'workSheet.service', 'items', 'payments']);
-        abort_unless($invoice->work_sheet_id && $invoice->workSheet && $this->isPpatSheet($invoice->workSheet), 404);
+        $invoice->load(['order', 'orderProcess', 'workSheet.service', 'items', 'payments']);
+        abort_unless($invoice->billing_order_id || $invoice->orderProcess || ($invoice->work_sheet_id && $invoice->workSheet && $this->isPpatSheet($invoice->workSheet)), 404);
+
         return response()->download($document->generate($invoice), $document->filename($invoice))->deleteFileAfterSend(true);
     }
 
     public function destroy(Invoice $invoice): JsonResponse
     {
         $invoice->delete();
+
         return response()->json(['message' => 'Invoice berhasil dihapus.']);
     }
 
     private function validated(Request $request, ?Invoice $invoice = null): array
     {
         return $request->validate([
-            'work_sheet_id' => ['required', 'integer', Rule::exists('work_sheets', 'id'), Rule::unique('invoices', 'work_sheet_id')->ignore($invoice?->id)],
+            'order_id' => ['required', 'integer', Rule::exists('orders', 'id'), $invoice ? Rule::in([$invoice->order_id]) : Rule::unique('invoices', 'billing_order_id')],
             'invoice_date' => ['required', 'date'],
-            'seller_name' => ['required', 'string', 'max:255'],
-            'buyer_name' => ['required', 'string', 'max:255'],
             'land_njop_rate' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             'building_njop_rate' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'land_area' => ['required', 'integer', 'min:0', 'max:999999999'],
+            'building_area' => ['required', 'integer', 'min:0', 'max:999999999'],
+            'transaction_multiplier' => ['required', Rule::in([1, 2, '1', '2'])],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.price' => ['required', 'integer', 'min:0', 'max:999999999999'],
@@ -126,33 +150,40 @@ class PpatInvoiceController extends Controller
         ]);
     }
 
-    private function invoiceFields(array $data, WorkSheet $sheet): array
+    private function invoiceFields(array $data, Order $order): array
     {
-        $land = $this->numericArea($sheet->land_area);
-        $building = $this->numericArea($sheet->building_area);
+        $land = (int) $data['land_area'];
+        $building = (int) $data['building_area'];
         $landRate = (int) ($data['land_njop_rate'] ?? 0);
         $buildingRate = (int) ($data['building_njop_rate'] ?? 0);
+        $multiplier = (int) $data['transaction_multiplier'];
         $items = $this->calculateItems($data['items']);
 
         return [
-            'work_sheet_id' => $sheet->id,
+            'work_sheet_id' => null,
             'invoice_date' => $data['invoice_date'],
-            'seller_name' => $data['seller_name'],
-            'buyer_name' => $data['buyer_name'],
-            'transaction_name' => $sheet->service_name_snapshot,
-            'certificate_number' => $sheet->certificate_details,
+            'seller_name' => null,
+            'buyer_name' => null,
+            'transaction_name' => $order->processes->pluck('name_snapshot')->filter()->unique()->implode(', '),
+            'certificate_number' => $order?->object_location,
             'land_area' => $land,
             'building_area' => $building,
             'land_njop_rate' => $landRate,
             'building_njop_rate' => $buildingRate,
-            'transaction_value' => $this->numericWorksheetValue($sheet->transaction_value),
+            'transaction_value' => $this->calculateTransactionValue($landRate, $land, $buildingRate, $building, $multiplier),
+            'transaction_multiplier' => $multiplier,
             'service_fee' => collect($items)->where('rate', null)->sum('amount'),
             'pph_base' => 0, 'pph_rate' => 0, 'pph_amount' => 0,
             'bphtb_base' => 0, 'bphtb_rate' => 0, 'bphtb_amount' => 0,
             'other_costs' => 0,
             'total_amount' => collect($items)->sum('amount'),
-            'notes' => $sheet->order?->internal_notes,
+            'notes' => $order?->internal_notes,
         ];
+    }
+
+    private function calculateTransactionValue(int $landRate, int $landArea, int $buildingRate, int $buildingArea, int $multiplier): int
+    {
+        return ($landRate * $landArea + $buildingRate * $buildingArea) * $multiplier;
     }
 
     private function calculateItems(array $items): array
@@ -160,6 +191,7 @@ class PpatInvoiceController extends Controller
         return collect($items)->map(function (array $item, int $position) {
             $price = (int) $item['price'];
             $rate = isset($item['rate']) && $item['rate'] !== '' ? (float) $item['rate'] : null;
+
             return ['position' => $position, 'description' => $item['description'], 'price' => $price, 'rate' => $rate,
                 'amount' => $rate === null ? $price : (int) round($price * $rate / 100), 'payer' => $item['payer']];
         })->all();
@@ -173,8 +205,10 @@ class PpatInvoiceController extends Controller
 
     private function newInvoiceNumber(): string
     {
-        do { $number = 'INV-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)); }
-        while (Invoice::where('invoice_number', $number)->exists());
+        do {
+            $number = 'INV-'.now()->format('Ymd').'-'.Str::upper(Str::random(6));
+        } while (Invoice::where('invoice_number', $number)->exists());
+
         return $number;
     }
 
@@ -184,35 +218,16 @@ class PpatInvoiceController extends Controller
             || ($sheet->service_id === null && ($sheet->order?->service?->service_type === 'PPAT' || filled($sheet->order?->other_service)));
     }
 
-    private function invoiceParties(WorkSheet $sheet): array
+    private function isPpatOrder(Order $order): bool
     {
-        $groups = $sheet->parties ?: [$sheet->party_one, $sheet->party_two];
-        $result = [];
-        foreach (array_values($groups) as $groupIndex => $group) {
-            $people = $group['people'] ?? [$group];
-            foreach ($people as $person) {
-                $name = trim((string) ($person['name'] ?? ''));
-                if ($name !== '') $result[] = ['name' => $name, 'group' => $groupIndex + 1];
-            }
-        }
-        return $result;
+        return $order->services->contains(fn ($service) => $service->service_type === 'PPAT')
+            || $order->service?->service_type === 'PPAT'
+            || ($order->service_id === null && filled($order->other_service));
     }
 
-    private function assertInvoiceParties(WorkSheet $sheet, array $data): void
+    private function orderProcessTypes(?Order $order): string
     {
-        $names = collect($this->invoiceParties($sheet))->pluck('name');
-        if (! $names->contains($data['seller_name']) || ! $names->contains($data['buyer_name'])) {
-            throw ValidationException::withMessages(['seller_name' => 'Pilih penjual dan pembeli dari data Para Pihak di Lembar Kerja.']);
-        }
+        return $order?->processes->pluck('process_type')->filter()->unique()->implode(', ') ?: '-';
     }
 
-    private function numericWorksheetValue(mixed $value): int
-    {
-        return (int) preg_replace('/\D+/', '', (string) $value);
-    }
-
-    private function numericArea(mixed $value): int
-    {
-        return preg_match('/\d+/', (string) $value, $matches) ? (int) $matches[0] : 0;
-    }
 }

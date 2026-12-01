@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\OrderProcess;
+use App\Models\Service;
 use App\Models\WorkSheet;
 use App\Models\WorkSheetFile;
-use App\Models\Service;
 use App\Services\PpatMonthlyReportDocument;
 use App\Services\WorkSheetCodeGenerator;
 use Endroid\QrCode\Encoding\Encoding;
@@ -15,8 +16,8 @@ use Endroid\QrCode\Writer\PngWriter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
@@ -25,8 +26,11 @@ class PpatWorkSheetController extends Controller
 {
     public function index(Request $request): View|JsonResponse
     {
+        $processType = $request->query('process_type', 'Akta');
+        abort_unless(in_array($processType, ['Akta', 'Non-Akta'], true), 404);
+
         $query = WorkSheet::query()
-            ->with(['order.service', 'order.client', 'service'])
+            ->with(['order.service', 'order.client', 'service', 'orderProcess'])
             ->orderByDesc('work_sheets.id')
             ->where(function ($sheets) {
                 $sheets->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
@@ -37,17 +41,20 @@ class PpatWorkSheetController extends Controller
                         });
                     });
             });
+        $query->whereHas('orderProcess', fn ($process) => $process->where('process_type', $processType));
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
                 ->addIndexColumn()
                 ->editColumn('deed_date', fn (WorkSheet $sheet) => $sheet->deed_date?->format('d/m/Y') ?? '-')
                 ->addColumn('service_name', fn (WorkSheet $sheet) => $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-')
+                ->addColumn('process_type', fn (WorkSheet $sheet) => $sheet->orderProcess?->process_type ?: 'Akta')
                 ->addColumn('order_code', fn (WorkSheet $sheet) => $sheet->order?->order_code ?? '-')
                 ->addColumn('order_title', fn (WorkSheet $sheet) => $sheet->order?->title ?? '-')
                 ->addColumn('client_name', fn (WorkSheet $sheet) => $sheet->order?->client_name_snapshot ?? '-')
                 ->addColumn('party_one_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[0] ?? $sheet->party_one))
                 ->addColumn('party_two_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[1] ?? $sheet->party_two))
+                ->addColumn('party_names', fn (WorkSheet $sheet) => $this->allPartyNames($sheet))
                 ->addColumn('certificate_display', fn (WorkSheet $sheet) => $sheet->certificate_details ?: '-')
                 ->addColumn('completion_status', fn (WorkSheet $sheet) => $sheet->completion_status ?: 'Belum lengkap')
                 ->addColumn('pph_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->pph_amount, $sheet->pph_date))
@@ -62,6 +69,7 @@ class PpatWorkSheetController extends Controller
         return view('ppat.work-sheets.index', [
             'role' => 'PPAT',
             'dashboardRoute' => 'ppat.dashboard',
+            'processType' => $processType,
         ]);
     }
 
@@ -70,21 +78,39 @@ class PpatWorkSheetController extends Controller
         $filters = $request->validate([
             'month' => ['nullable', 'integer', 'between:1,12'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
+            'process_type' => ['nullable', Rule::in(['Semua', 'Akta', 'Non-Akta'])],
+            'status' => ['nullable', Rule::in(['Semua', 'Lengkap', 'Belum lengkap'])],
         ]);
         $month = (int) ($filters['month'] ?? now()->month);
         $year = (int) ($filters['year'] ?? now()->year);
-        $query = $this->ppatReportQuery()->where('completion_status', 'Lengkap')
-            ->whereYear('deed_date', $year)->whereMonth('deed_date', $month);
+        $processType = $filters['process_type'] ?? 'Semua';
+        $status = $filters['status'] ?? 'Lengkap';
+        $reportDate = DB::raw('COALESCE(work_sheets.deed_date, work_sheets.updated_at)');
+        $query = $this->ppatReportQuery()->select('work_sheets.*')
+            ->selectRaw('COALESCE(work_sheets.deed_date, work_sheets.updated_at) as report_date_sort')
+            ->with('orderProcess')
+            ->whereYear($reportDate, $year)
+            ->whereMonth($reportDate, $month);
+
+        if ($processType !== 'Semua') {
+            $query->whereHas('orderProcess', fn ($process) => $process->where('process_type', $processType));
+        }
+        if ($status !== 'Semua') {
+            $query->where('completion_status', $status);
+        }
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
                 ->addIndexColumn()
-                ->editColumn('deed_date', fn (WorkSheet $sheet) => $sheet->deed_date?->format('d/m/Y') ?? '-')
                 ->addColumn('service_name', fn (WorkSheet $sheet) => $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-')
+                ->addColumn('process_type', fn (WorkSheet $sheet) => $sheet->orderProcess?->process_type ?: 'Akta')
+                ->addColumn('report_date', fn (WorkSheet $sheet) => ($sheet->deed_date ?: $sheet->updated_at)?->format('d/m/Y') ?? '-')
                 ->addColumn('order_code', fn (WorkSheet $sheet) => $sheet->order?->order_code ?? '-')
                 ->addColumn('client_name', fn (WorkSheet $sheet) => $sheet->order?->client_name_snapshot ?? '-')
                 ->addColumn('party_one_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[0] ?? $sheet->party_one))
                 ->addColumn('party_two_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[1] ?? $sheet->party_two))
+                ->addColumn('party_names', fn (WorkSheet $sheet) => $this->allPartyNames($sheet))
+                ->editColumn('completion_status', fn (WorkSheet $sheet) => $sheet->completion_status ?: 'Belum lengkap')
                 ->addColumn('actions', fn (WorkSheet $sheet) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('ppat.work-sheets.show', $sheet)).'" title="Detail"><i class="fas fa-eye" aria-hidden="true"></i></a>')
                 ->rawColumns(['actions'])
                 ->toJson();
@@ -95,6 +121,8 @@ class PpatWorkSheetController extends Controller
             'dashboardRoute' => 'ppat.dashboard',
             'month' => $month,
             'year' => $year,
+            'processType' => $processType,
+            'status' => $status,
             'months' => ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
         ]);
     }
@@ -110,13 +138,17 @@ class PpatWorkSheetController extends Controller
             return back()->with('report_error', 'Fitur unduh Word membutuhkan ekstensi PHP ZIP. Aktifkan ekstensi tersebut lalu mulai ulang server web.');
         }
 
-        $sheet = $this->ppatReportQuery()->where('completion_status', 'Lengkap')
+        $sheet = $this->ppatReportQuery()->whereDoesntHave('orderProcess', fn ($process) => $process->where('process_type', 'Non-Akta'))
+            ->where('completion_status', 'Lengkap')
             ->whereYear('deed_date', $filters['year'])->whereMonth('deed_date', $filters['month'])
             ->orderBy('deed_number')->first();
 
-        if (! $sheet) return back()->with('report_error', 'Tidak ada lembar kerja berstatus Lengkap pada bulan tersebut.');
+        if (! $sheet) {
+            return back()->with('report_error', 'Tidak ada lembar kerja berstatus Lengkap pada bulan tersebut.');
+        }
 
         $path = $reportDocument->generate($sheet);
+
         return response()->download($path, sprintf('Ringkasan-PPAT-%04d-%02d.docx', $filters['year'], $filters['month']), [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         ])->deleteFileAfterSend(true);
@@ -124,19 +156,29 @@ class PpatWorkSheetController extends Controller
 
     public function show(WorkSheet $workSheet): View
     {
-        $workSheet->load(['order.service', 'order.client', 'order.creator', 'service', 'files']);
+        $workSheet->load(['order.service', 'order.client', 'order.creator', 'service', 'files', 'orderProcess']);
         abort_unless($this->isPpatSheet($workSheet), 404);
+        $isDeed = ($workSheet->orderProcess?->process_type ?: 'Akta') === 'Akta';
+        $partyGroups = $workSheet->parties ?: array_values(array_filter([
+            ['people' => isset($workSheet->party_one['people']) ? $workSheet->party_one['people'] : ($workSheet->party_one ? [$workSheet->party_one] : [])],
+            ['people' => isset($workSheet->party_two['people']) ? $workSheet->party_two['people'] : ($workSheet->party_two ? [$workSheet->party_two] : [])],
+        ], fn ($group) => $isDeed || count($group['people']) > 0));
+        if (! $isDeed) {
+            $partyGroups = [['people' => collect($partyGroups)->flatMap(fn ($group) => $group['people'] ?? [])->values()->all()]];
+        }
 
         return view('ppat.work-sheets.show', [
             'role' => 'PPAT',
             'dashboardRoute' => 'ppat.dashboard',
             'sheet' => $workSheet,
+            'isDeed' => $isDeed,
+            'partyGroups' => $partyGroups,
         ]);
     }
 
     public function edit(WorkSheet $workSheet): View
     {
-        $workSheet->load(['order.service', 'order.client', 'service', 'files']);
+        $workSheet->load(['order.service', 'order.client', 'service', 'files', 'orderProcess']);
         abort_unless($this->isPpatSheet($workSheet), 404);
         $usedServiceIds = $workSheet->order->services()->pluck('services.id')
             ->reject(fn ($id) => (int) $id === (int) $workSheet->service_id)
@@ -148,6 +190,8 @@ class PpatWorkSheetController extends Controller
             'sheet' => $workSheet,
             'services' => Service::query()->where('service_type', 'PPAT')
                 ->whereNotIn('id', $usedServiceIds)->orderBy('name')->get(['id', 'code', 'name']),
+            'processType' => $workSheet->orderProcess?->process_type ?: 'Akta',
+            'nonAktaRequestTypes' => OrderProcess::NON_AKTA_REQUEST_TYPES,
         ]);
     }
 
@@ -187,34 +231,43 @@ class PpatWorkSheetController extends Controller
 
     public function update(Request $request, WorkSheet $workSheet): RedirectResponse|JsonResponse
     {
-        $workSheet->load(['order.service', 'order.services', 'service']);
+        $workSheet->load(['order.service', 'order.services', 'service', 'orderProcess']);
         abort_unless($this->isPpatSheet($workSheet), 404);
+        $processType = $workSheet->orderProcess?->process_type ?: 'Akta';
+        $isDeed = $processType === 'Akta';
+        $partyGroups = $isDeed ? ['min:2', 'max:20'] : ['min:1', 'max:1'];
+        $peopleLimit = $isDeed ? 'max:4' : 'max:50';
 
         $validated = $request->validate([
-            'service_id' => ['required', 'string', function ($attribute, $value, $fail) use ($workSheet) {
+            'process_type' => ['nullable', Rule::in([$processType])],
+            'process_request' => [Rule::requiredIf(! $isDeed), 'nullable', Rule::in(OrderProcess::NON_AKTA_REQUEST_TYPES)],
+            'service_id' => [Rule::requiredIf($isDeed), 'nullable', 'string', function ($attribute, $value, $fail) use ($workSheet, $isDeed) {
+                if (! $isDeed) {
+                    return;
+                }
                 if ($value === 'custom') {
-                    $duplicateCustom = $workSheet->service_id !== null
-                        && $workSheet->order->workSheets()->whereNull('service_id')->where('id', '<>', $workSheet->id)->exists();
-                    if ($duplicateCustom) $fail('Pemesanan ini sudah memiliki lembar kerja Jenis Akta lainnya.');
                     return;
                 }
 
                 if (! ctype_digit($value) || ! Service::query()->whereKey($value)->where('service_type', 'PPAT')->exists()) {
                     $fail('Pilih jenis akta PPAT yang valid.');
+
                     return;
                 }
 
                 $alreadyOnOrder = $workSheet->service_id !== (int) $value
                     && ($workSheet->order->services()->where('services.id', $value)->exists()
                         || $workSheet->order->workSheets()->where('service_id', $value)->where('id', '<>', $workSheet->id)->exists());
-                if ($alreadyOnOrder) $fail('Jenis akta tersebut sudah tercatat pada pemesanan ini.');
+                if ($alreadyOnOrder) {
+                    $fail('Jenis akta tersebut sudah tercatat pada pemesanan ini.');
+                }
             }],
-            'custom_service_name' => ['required_if:service_id,custom', 'nullable', 'string', 'max:255'],
-            'deed_date' => ['required_if:completion_status,Lengkap', 'nullable', 'date'],
-            'deed_number' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:100'],
+            'custom_service_name' => [Rule::requiredIf($isDeed && $request->input('service_id') === 'custom'), 'nullable', 'string', 'max:255'],
+            'deed_date' => [Rule::requiredIf($isDeed && $request->input('completion_status') === 'Lengkap'), 'nullable', 'date'],
+            'deed_number' => [Rule::requiredIf($isDeed && $request->input('completion_status') === 'Lengkap'), 'nullable', 'string', 'max:100'],
             'completion_status' => ['required', Rule::in(['Lengkap', 'Belum lengkap'])],
-            'parties' => ['required_if:completion_status,Lengkap', 'array', 'min:2', 'max:20'],
-            'parties.*.people' => ['required_if:completion_status,Lengkap', 'array', 'min:1', 'max:4'],
+            'parties' => [Rule::requiredIf($request->input('completion_status') === 'Lengkap'), 'array', ...$partyGroups],
+            'parties.*.people' => [Rule::requiredIf($request->input('completion_status') === 'Lengkap'), 'array', 'min:1', $peopleLimit],
             'parties.*.people.*.type' => ['nullable', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
             'parties.*.people.*.name' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:255'],
             'parties.*.people.*.birth_place' => ['nullable', 'string', 'max:255'],
@@ -243,10 +296,10 @@ class PpatWorkSheetController extends Controller
             'parties.*.people.*.identity.regex' => 'NIK harus berupa angka dan tidak boleh lebih dari 16 digit.',
             'parties.*.people.*.business_license.max' => 'NIB / perizinan lainnya maksimal 15 karakter.',
             'pbb_amount.regex' => 'Nomor PBB harus menggunakan format 00.00.000.000.000-0000.0.',
-            'deed_date.required_if' => 'Tanggal akta wajib diisi sebelum status dinyatakan lengkap.',
-            'deed_number.required_if' => 'Nomor akta wajib diisi sebelum status dinyatakan lengkap.',
+            'deed_date.required' => 'Tanggal akta wajib diisi sebelum status dinyatakan lengkap.',
+            'deed_number.required' => 'Nomor akta wajib diisi sebelum status dinyatakan lengkap.',
             'parties.required_if' => 'Lengkapi data Para Pihak sebelum status dinyatakan lengkap.',
-            'parties.*.people.max' => 'Setiap pihak hanya dapat memiliki maksimal 4 orang.',
+            'parties.*.people.max' => $isDeed ? 'Setiap pihak hanya dapat memiliki maksimal 4 orang.' : 'Daftar orang maksimal 50 orang.',
             'certificate_details.required_if' => 'Lengkapi data sertipikat sebelum status dinyatakan lengkap.',
             'land_location.required_if' => 'Lengkapi letak tanah dan bangunan sebelum status dinyatakan lengkap.',
             'documents.max' => 'Maksimal 20 berkas lainnya per penyimpanan lembar kerja.',
@@ -254,18 +307,22 @@ class PpatWorkSheetController extends Controller
             'documents.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
         ]);
 
-        $nextService = $validated['service_id'] === 'custom'
+        $nextService = ! $isDeed || $validated['service_id'] === 'custom'
             ? null
             : Service::query()->whereKey($validated['service_id'])->firstOrFail();
-        $nextServiceId = $nextService?->id;
-        $nextServiceName = $nextService?->name ?? $validated['custom_service_name'];
+        $nextServiceId = $isDeed ? $nextService?->id : null;
+        $nextServiceName = $isDeed
+            ? ($nextService?->name ?? $validated['custom_service_name'])
+            : $validated['process_request'];
         $previousDate = $workSheet->deed_date?->format('Y-m-d');
-        DB::transaction(function () use ($workSheet, $validated, $nextService, $nextServiceId, $nextServiceName) {
+        DB::transaction(function () use ($workSheet, $validated, $nextService, $nextServiceId, $nextServiceName, $isDeed) {
             $order = $workSheet->order;
             $previousServiceId = $workSheet->service_id;
 
-            if ($previousServiceId !== $nextServiceId) {
-                if ($previousServiceId !== null) $order->services()->detach($previousServiceId);
+            if ($isDeed && $previousServiceId !== $nextServiceId) {
+                if ($previousServiceId !== null) {
+                    $order->services()->detach($previousServiceId);
+                }
                 if ($nextService) {
                     $order->services()->syncWithoutDetaching([$nextService->id => [
                         'service_code_snapshot' => $nextService->code,
@@ -274,25 +331,33 @@ class PpatWorkSheetController extends Controller
                 }
             }
 
-            if ($previousServiceId === null || $nextServiceId === null) {
-                $order->other_service = $nextServiceId === null ? $nextServiceName : null;
+            if ($workSheet->orderProcess) {
+                $workSheet->orderProcess->update([
+                    'process_type' => $isDeed ? 'Akta' : 'Non-Akta',
+                    'service_id' => $nextServiceId,
+                    'name_snapshot' => $nextServiceName,
+                    'code_snapshot' => $nextService?->code,
+                ]);
             }
 
-            $services = $order->services()->orderBy('order_services.id')->get();
-            $primaryService = $services->firstWhere('id', $order->service_id) ?? $services->first();
-            $serviceNames = $services->pluck('name')->all();
-            if (filled($order->other_service)) $serviceNames[] = $order->other_service;
+            if ($isDeed) {
+                $services = $order->services()->orderBy('order_services.id')->get();
+                $primaryService = $services->firstWhere('id', $order->service_id) ?? $services->first();
+                $processNames = $order->processes()->pluck('name_snapshot')->all();
+                $order->other_service = $order->processes()->whereNull('service_id')->value('name_snapshot');
+                $serviceNames = $processNames ?: $services->pluck('name')->all();
 
-            $order->service_id = $primaryService?->id;
-            $order->service_code_snapshot = $primaryService?->code;
-            $order->service_name_snapshot = implode(', ', array_unique($serviceNames));
-            $order->save();
+                $order->service_id = $primaryService?->id;
+                $order->service_code_snapshot = $primaryService?->code;
+                $order->service_name_snapshot = implode(', ', array_unique($serviceNames));
+                $order->save();
+            }
 
             $workSheet->update([
                 'service_id' => $nextServiceId,
                 'service_name_snapshot' => $nextServiceName,
-                'deed_date' => $validated['deed_date'] ?? null,
-                'deed_number' => $validated['deed_number'] ?? null,
+                'deed_date' => $isDeed ? ($validated['deed_date'] ?? null) : null,
+                'deed_number' => $isDeed ? ($validated['deed_number'] ?? null) : null,
                 'completion_status' => $validated['completion_status'],
                 'parties' => $this->cleanAllParties($validated['parties'] ?? [], $workSheet),
                 'party_one' => null,
@@ -310,15 +375,16 @@ class PpatWorkSheetController extends Controller
             ]);
         });
 
+        $codeDate = $isDeed ? $workSheet->deed_date : now();
         if ($validated['completion_status'] === 'Lengkap' && blank($workSheet->code)) {
             $generator = app(WorkSheetCodeGenerator::class);
             do {
-                $code = $generator->generate($workSheet->deed_date);
+                $code = $generator->generate($codeDate);
             } while (WorkSheet::where('code', $code)->exists());
             $workSheet->update(['code' => $code]);
         } elseif ($validated['completion_status'] !== 'Lengkap' && filled($workSheet->code)) {
             $workSheet->update(['previous_code' => $workSheet->code, 'code' => null]);
-        } elseif ($validated['completion_status'] === 'Lengkap' && $previousDate !== $workSheet->deed_date?->format('Y-m-d')) {
+        } elseif ($isDeed && $validated['completion_status'] === 'Lengkap' && $previousDate !== $workSheet->deed_date?->format('Y-m-d')) {
             $generator = app(WorkSheetCodeGenerator::class);
             do {
                 $code = $generator->generate($workSheet->deed_date);
@@ -345,7 +411,9 @@ class PpatWorkSheetController extends Controller
         foreach ($request->file('person_documents', []) as $partyIndex => $people) {
             foreach ($people as $personIndex => $document) {
                 $file = $document['file'] ?? null;
-                if (! $file) continue;
+                if (! $file) {
+                    continue;
+                }
                 $path = $file->store("work-sheet-files/{$workSheet->id}", 'local');
                 $workSheet->files()->create([
                     'category' => "party_{$partyIndex}_person_{$personIndex}",
@@ -408,7 +476,7 @@ class PpatWorkSheetController extends Controller
     {
         $workSheet->load(['order.service', 'service']);
         abort_unless($this->isPpatSheet($workSheet), 404);
-        abort_unless($workSheet->completion_status === 'Lengkap' && filled($workSheet->code) && $workSheet->deed_date, 404);
+        abort_unless($workSheet->completion_status === 'Lengkap' && filled($workSheet->code), 404);
 
         $path = $reportDocument->generate($workSheet);
 
@@ -440,6 +508,7 @@ class PpatWorkSheetController extends Controller
             $oldPeople = isset($existing['people']) ? $existing['people'] : ($existing ? [$existing] : []);
             $person['documents'] = $oldPeople[$index]['documents'] ?? ($person['documents'] ?? []);
             $person = array_filter($person, fn ($value) => filled($value));
+
             return $person ?: null;
         })->filter()->values()->all();
 
@@ -448,7 +517,9 @@ class PpatWorkSheetController extends Controller
 
     private function cleanAllParties(array $parties, WorkSheet $sheet): ?array
     {
-        if (! $parties && $sheet->parties) return $sheet->parties;
+        if (! $parties && $sheet->parties) {
+            return $sheet->parties;
+        }
         $existing = $sheet->parties ?: array_values(array_filter([
             $sheet->party_one ? (isset($sheet->party_one['people']) ? $sheet->party_one : ['people' => [$sheet->party_one]]) : null,
             $sheet->party_two ? (isset($sheet->party_two['people']) ? $sheet->party_two : ['people' => [$sheet->party_two]]) : null,
@@ -456,20 +527,37 @@ class PpatWorkSheetController extends Controller
         $result = [];
         foreach (array_values($parties) as $index => $party) {
             $clean = $this->cleanPartyGroup($party, $existing[$index] ?? null);
-            if ($clean) $result[] = $clean;
+            if ($clean) {
+                $result[] = $clean;
+            }
         }
+
         return $result ?: null;
     }
 
     private function partyNames(?array $party): string
     {
         $people = isset($party['people']) ? $party['people'] : ($party ? [$party] : []);
+
         return collect($people)->pluck('name')->filter()->implode(', ') ?: '-';
+    }
+
+    private function allPartyNames(WorkSheet $sheet): string
+    {
+        $groups = $sheet->parties ?: array_values(array_filter([
+            $sheet->party_one ? (isset($sheet->party_one['people']) ? $sheet->party_one : ['people' => [$sheet->party_one]]) : null,
+            $sheet->party_two ? (isset($sheet->party_two['people']) ? $sheet->party_two : ['people' => [$sheet->party_two]]) : null,
+        ]));
+
+        return collect($groups)
+            ->flatMap(fn (array $group) => collect($group['people'] ?? [$group])->pluck('name'))
+            ->filter()
+            ->implode(', ') ?: '-';
     }
 
     private function ppatReportQuery()
     {
-        return WorkSheet::query()->with(['order.service', 'order.client', 'service'])
+        return WorkSheet::query()->with(['order.service', 'order.client', 'service', 'orderProcess'])
             ->where(function ($sheets) {
                 $sheets->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
                     ->orWhere(function ($custom) {
@@ -483,10 +571,17 @@ class PpatWorkSheetController extends Controller
 
     private function taxDisplay($amount, $date): string
     {
-        if ($amount === null && ! $date) return '-';
+        if ($amount === null && ! $date) {
+            return '-';
+        }
         $parts = [];
-        if ($amount !== null) $parts[] = 'Rp '.number_format((int) $amount, 0, ',', '.');
-        if ($date) $parts[] = $date->format('d/m/Y');
+        if ($amount !== null) {
+            $parts[] = 'Rp '.number_format((int) $amount, 0, ',', '.');
+        }
+        if ($date) {
+            $parts[] = $date->format('d/m/Y');
+        }
+
         return implode(' · ', $parts);
     }
 

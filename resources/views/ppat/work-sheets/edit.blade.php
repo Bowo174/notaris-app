@@ -1,6 +1,7 @@
 @extends('layouts.dashboard', ['role' => $role, 'dashboardRoute' => $dashboardRoute])
 @section('title', 'Lengkapi Lembar Kerja')
 @section('content')
+@php($isDeed = $processType === 'Akta')
 <div class="mb-4">
     <a href="{{ route('ppat.work-sheets.index') }}" class="small">← Kembali ke Lembar Kerja</a>
     <h1 class="h3 mt-2">Lengkapi Lembar Kerja</h1>
@@ -10,7 +11,9 @@
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
 <form method="post" action="{{ route('ppat.work-sheets.update', $sheet) }}" enctype="multipart/form-data" id="worksheet-form">
     @csrf @method('PATCH')
+    <input type="hidden" name="process_type" value="{{ $processType }}">
     <section class="card shadow-sm mb-4"><div class="card-body">
+        @if ($isDeed)
         <details open><summary class="h5 font-weight-bold mb-3">Data Akta</summary>
             <div class="form-row"><div class="form-group col-md-4"><label>Tanggal akta</label><input type="date" class="form-control" name="deed_date" value="{{ old('deed_date', $sheet->deed_date?->format('Y-m-d')) }}"></div>
             <div class="form-group col-md-4"><label>Nomor akta</label><input class="form-control" name="deed_number" value="{{ old('deed_number', $sheet->deed_number) }}"></div>
@@ -21,10 +24,19 @@
             <div class="form-group {{ old('service_id', $sheet->service_id ?? 'custom') === 'custom' ? '' : 'd-none' }}" id="custom-service-field"><label for="custom_service_name">Nama Jenis Akta lainnya</label><input class="form-control" id="custom_service_name" name="custom_service_name" maxlength="255" value="{{ old('custom_service_name', $sheet->service_id === null ? $sheet->service_name_snapshot : '') }}"></div>
             <div class="form-group"><label>Status kelengkapan lembar kerja</label><select class="form-control" name="completion_status" required><option value="Belum lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Belum lengkap')>Belum lengkap</option><option value="Lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Lengkap')>Lengkap</option></select></div>
         </details>
+        @else
+        <details open><summary class="h5 font-weight-bold mb-3">Data Non-Akta</summary>
+            <div class="form-group"><label for="process_request">Jenis Permohonan</label><select class="form-control" id="process_request" name="process_request" required>
+                <option value="">Pilih jenis permohonan</option>
+                @foreach ($nonAktaRequestTypes as $requestType)<option value="{{ $requestType }}" @selected(old('process_request', $sheet->service_name_snapshot) === $requestType)>{{ $requestType }}</option>@endforeach
+            </select></div>
+            <div class="form-group"><label>Status kelengkapan lembar kerja</label><select class="form-control" name="completion_status" required><option value="Belum lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Belum lengkap')>Belum lengkap</option><option value="Lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Lengkap')>Lengkap</option></select></div>
+        </details>
+        @endif
     </div></section>
     <section class="card shadow-sm mb-4"><div class="card-body">
-        <div class="d-flex justify-content-between align-items-center"><h2 class="h5 font-weight-bold">Para Pihak</h2><button type="button" class="btn btn-sm btn-outline-primary" id="add-party">+ Tambah pihak</button></div>
-        <p class="small text-muted mb-3">Maksimal 4 orang untuk setiap pihak.</p>
+        <div class="d-flex justify-content-between align-items-center"><h2 class="h5 font-weight-bold">{{ $isDeed ? 'Para Pihak' : 'Daftar Orang' }}</h2>@if ($isDeed)<button type="button" class="btn btn-sm btn-outline-primary" id="add-party">+ Tambah pihak</button>@endif</div>
+        <p class="small text-muted mb-3">{{ $isDeed ? 'Maksimal 4 orang untuk setiap pihak.' : 'Tambahkan orang yang terkait dengan permohonan ini.' }}</p>
         <div id="parties"></div>
     </div></section>
     <section class="card shadow-sm mb-4"><div class="card-body">
@@ -61,15 +73,16 @@
 </style>
 <script>
 (() => {
- const serviceSelect=document.getElementById('service_id'),customServiceField=document.getElementById('custom-service-field'),customServiceName=document.getElementById('custom_service_name');
- const toggleCustomService=()=>{const custom=serviceSelect.value==='custom';customServiceField.classList.toggle('d-none',!custom);customServiceName.required=custom};serviceSelect.addEventListener('change',toggleCustomService);toggleCustomService();
+ const isDeed=@json($isDeed),maxPeople=isDeed?4:50;
+ if(isDeed){const serviceSelect=document.getElementById('service_id'),customServiceField=document.getElementById('custom-service-field'),customServiceName=document.getElementById('custom_service_name');const toggleCustomService=()=>{const custom=serviceSelect.value==='custom';customServiceField.classList.toggle('d-none',!custom);customServiceName.required=custom};serviceSelect.addEventListener('change',toggleCustomService);toggleCustomService()}
  const root=document.getElementById('parties'), sheet=@json($sheet), old=@json(old('parties'));
  const existingFiles=sheet.files||[];
  const legacy=p=>!p?[]:(p.people||[p]);
- const initial=old||sheet.parties||[{people:legacy(sheet.party_one)},{people:legacy(sheet.party_two)}];
+ const rawInitial=old||sheet.parties||[{people:legacy(sheet.party_one)},{people:legacy(sheet.party_two)}];
+ const initial=isDeed?rawInitial:[{people:rawInitial.flatMap(group=>legacy(group))}];
  let partyCount=0,docCount=0,activePerson=null;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
- function addPerson(container, partyIndex, data={}) {if(container.querySelectorAll('.person-card').length>=4)return;const i=container.querySelectorAll('.person-card').length, card=document.createElement('div');card.className='person-card';
+ function addPerson(container, partyIndex, data={}) {if(container.querySelectorAll('.person-card').length>=maxPeople)return;const i=container.querySelectorAll('.person-card').length, card=document.createElement('div');card.className='person-card';
  card.innerHTML=`<div class="d-flex justify-content-between"><strong>Orang ${i+1}</strong><button type="button" class="btn btn-sm btn-link text-danger remove-person">Hapus</button></div><div class="form-row mt-2">
  <div class="form-group col-md-4"><label>Jenis</label><select class="form-control" name="parties[${partyIndex}][people][${i}][type]"><option value="">Pilih jenis</option><option value="perorangan">Perorangan</option><option value="badan_usaha">Badan usaha / badan hukum</option><option value="lembaga_non_ahu">Lembaga / badan non AHU</option></select></div>
  <div class="form-group col-md-8"><label>Nama</label><input class="form-control" name="parties[${partyIndex}][people][${i}][name]" value="${esc(data.name)}"></div>
@@ -78,8 +91,8 @@
  <div class="form-group col-md-6"><label>NIK / nomor identitas</label><input class="form-control identity-input" name="parties[${partyIndex}][people][${i}][identity]" value="${esc(data.identity)}" inputmode="numeric" maxlength="16" pattern="[0-9]{1,16}" title="NIK harus berupa angka dan maksimal 16 digit"></div><div class="form-group col-md-6"><label>Alamat</label><input class="form-control" name="parties[${partyIndex}][people][${i}][address]" value="${esc(data.address)}"></div></div>
  <button type="button" class="btn btn-sm btn-outline-secondary person-docs">Lengkapi dokumen</button> <span class="small text-muted doc-count">${(data.documents||[]).length} berkas tersimpan</span>`;
   card.querySelector('select').value=data.type||'';card.querySelector('.identity-input').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,16)});card.querySelector('.business-license-input').addEventListener('input',e=>{e.target.value=e.target.value.slice(0,15)});const togglePersonFields=()=>{const legal=['badan_usaha','lembaga_non_ahu'].includes(card.querySelector('select').value);card.querySelector('.person-birth-place').classList.toggle('d-none',legal);card.querySelector('.person-birth-date').classList.toggle('d-none',legal);card.querySelector('.person-establishment-document').classList.toggle('d-none',!legal);card.querySelector('.person-establishment-date').classList.toggle('d-none',!legal);card.querySelector('.person-business-license').classList.toggle('d-none',!legal)};card.querySelector('select').addEventListener('change',togglePersonFields);togglePersonFields();card.dataset.party=partyIndex;card.dataset.person=i;card.dataset.saved=JSON.stringify(data.documents||[]);card.querySelector('.remove-person').onclick=()=>{card.remove();container.dispatchEvent(new Event('peoplechange'))};card.querySelector('.person-docs').onclick=()=>openDrawer(card);container.append(card); }
- function addParty(data={}) {const pi=partyCount++, section=document.createElement('div');section.className='party-card';section.innerHTML=`<div class="d-flex justify-content-between"><h3 class="h6 mb-3">Pihak ${pi+1}</h3><button type="button" class="btn btn-sm btn-link text-danger remove-party">Hapus pihak</button></div><div class="people"></div><button type="button" class="btn btn-sm btn-outline-secondary add-person">+ Tambah orang</button><span class="small text-muted ml-2 person-limit d-none">Maksimal 4 orang per pihak.</span>`;const people=section.querySelector('.people'),addPersonButton=section.querySelector('.add-person'),limitMessage=section.querySelector('.person-limit'),updatePersonLimit=()=>{const reached=people.querySelectorAll('.person-card').length>=4;addPersonButton.disabled=reached;limitMessage.classList.toggle('d-none',!reached)};(data.people||[]).slice(0,4).forEach((p,personIndex)=>{p.documents=existingFiles.filter(f=>f.category===`party_${pi}_person_${personIndex}`);addPerson(people,pi,p)});addPersonButton.onclick=()=>{addPerson(people,pi);updatePersonLimit()};people.addEventListener('peoplechange',updatePersonLimit);section.querySelector('.remove-party').onclick=()=>section.remove();root.append(section);updatePersonLimit(); }
- initial.forEach(addParty);document.getElementById('add-party').onclick=()=>addParty({people:[{}]});
+ function addParty(data={}) {const pi=partyCount++, section=document.createElement('div');section.className='party-card';const groupLabel=isDeed?`Pihak ${pi+1}`:'Daftar Orang';section.innerHTML=`<div class="d-flex justify-content-between"><h3 class="h6 mb-3">${groupLabel}</h3>${isDeed?'<button type="button" class="btn btn-sm btn-link text-danger remove-party">Hapus pihak</button>':''}</div><div class="people"></div><button type="button" class="btn btn-sm btn-outline-secondary add-person">+ Tambah orang</button><span class="small text-muted ml-2 person-limit d-none">${isDeed?'Maksimal 4 orang per pihak.':'Batas 50 orang tercapai.'}</span>`;const people=section.querySelector('.people'),addPersonButton=section.querySelector('.add-person'),limitMessage=section.querySelector('.person-limit'),updatePersonLimit=()=>{const reached=people.querySelectorAll('.person-card').length>=maxPeople;addPersonButton.disabled=reached;limitMessage.classList.toggle('d-none',!reached)};(data.people||[]).slice(0,maxPeople).forEach((p,personIndex)=>{p.documents=existingFiles.filter(f=>f.category===`party_${pi}_person_${personIndex}`);addPerson(people,pi,p)});addPersonButton.onclick=()=>{addPerson(people,pi);updatePersonLimit()};people.addEventListener('peoplechange',updatePersonLimit);section.querySelector('.remove-party')?.addEventListener('click',()=>section.remove());root.append(section);updatePersonLimit(); }
+ initial.forEach(addParty);document.getElementById('add-party')?.addEventListener('click',()=>addParty({people:[{}]}));
  document.querySelectorAll('.money-input').forEach(input=>{input.value=input.value?new Intl.NumberFormat('id-ID').format(input.value):'';input.addEventListener('input',()=>{const n=input.value.replace(/\D/g,'');input.value=n?new Intl.NumberFormat('id-ID').format(n):''})});
  const pbb=document.getElementById('pbb_amount');pbb.addEventListener('input',()=>{const digits=pbb.value.replace(/\D/g,'').slice(0,18);const parts=[digits.slice(0,2),digits.slice(2,4),digits.slice(4,7),digits.slice(7,10),digits.slice(10,13),digits.slice(13,17),digits.slice(17,18)].filter(Boolean);let formatted=parts.slice(0,5).join('.');if(parts.length>5)formatted+='-'+parts[5];if(parts.length>6)formatted+='.'+parts[6];pbb.value=formatted});
  document.getElementById('worksheet-form').addEventListener('submit',()=>document.querySelectorAll('.money-input').forEach(i=>i.value=i.value.replace(/\D/g,'')));

@@ -48,7 +48,7 @@ class PpatInvoiceDocument
 
         $this->ensureSixColumnHeader($xpath, $tables->item(0));
         $headerRows = $xpath->query('./w:tr', $tables->item(0));
-        $headerValues = [[$invoice->seller_name, $invoice->invoice_number], [$invoice->buyer_name, $invoice->invoice_date->format('d/m/Y')], [$invoice->transaction_name, $invoice->certificate_number ?: '-']];
+        $headerValues = [[$invoice->seller_name ?: '-', $invoice->invoice_number], [$invoice->buyer_name ?: '-', $invoice->invoice_date->format('d/m/Y')], [$invoice->transaction_name, $invoice->certificate_number ?: '-']];
         $this->removeTableBorders($xpath, $tables->item(0));
         foreach ($headerValues as $rowIndex => [$left, $right]) {
             $cells = $xpath->query('./w:tc', $headerRows->item($rowIndex));
@@ -104,7 +104,7 @@ class PpatInvoiceDocument
             elseif (str_starts_with($text, 'Luas Tanah')) $this->setParagraph($xpath, $paragraph, 'Luas Tanah = '.$invoice->land_area.' m² x '.$this->rupiah($invoice->land_njop_rate).' = '.$this->rupiah($landNjop));
             elseif (str_starts_with($text, 'Luas Bangunan')) $this->setParagraph($xpath, $paragraph, 'Luas Bangunan = '.$invoice->building_area.' m² x '.$this->rupiah($invoice->building_njop_rate).' = '.$this->rupiah($buildingNjop));
             elseif (str_starts_with($text, 'Nilai Transaksi')) $this->setParagraph($xpath, $paragraph, 'Nilai Transaksi = '.$this->rupiah($invoice->transaction_value));
-            elseif (str_starts_with($text, 'Jenis :')) $this->setParagraph($xpath, $paragraph, 'Jenis : '.$invoice->workSheet?->service_name_snapshot);
+            elseif (str_starts_with($text, 'Jenis :')) $this->setParagraph($xpath, $paragraph, 'Jenis : '.($invoice->transaction_name ?: $invoice->orderProcess?->name_snapshot ?: $invoice->workSheet?->service_name_snapshot));
             elseif (str_starts_with($text, 'Penjual')) {
                 $rows = $invoice->items->where('payer', 'penjual')->keys()->map(fn ($index) => $index + 1)->implode(', ');
                 $this->setParagraph($xpath, $paragraph, 'Penjual '.($rows ?: '-').' = '.$this->rupiah($sellerTotal));
@@ -146,7 +146,7 @@ class PpatInvoiceDocument
     public function filename(Invoice $invoice): string
     {
         $name = Str::slug($invoice->buyer_name ?: $invoice->order?->client_name_snapshot ?: 'pemohon');
-        $type = Str::slug($invoice->workSheet?->service_name_snapshot ?: 'akta');
+        $type = Str::slug($invoice->transaction_name ?: $invoice->orderProcess?->name_snapshot ?: $invoice->workSheet?->service_name_snapshot ?: 'proses');
         return "Rincian-Biaya-{$name}-{$type}-{$invoice->invoice_date->format('Y-m-d')}.docx";
     }
 

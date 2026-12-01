@@ -71,9 +71,14 @@
 @section('content')
     <div class="mb-4">
         <h1 class="h3 mb-1 text-gray-800">Lembar Kerja</h1>
-        <p class="mb-0 text-gray-600">Lengkapi data akta, para pihak, sertipikat, dan kewajiban pajak dari pemesanan PPAT.
+        <p class="mb-0 text-gray-600">Lengkapi data proses, para pihak, sertipikat, dan kewajiban pajak dari pemesanan PPAT.
         </p>
     </div>
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item"><a class="nav-link {{ $processType === 'Akta' ? 'active' : '' }}" href="{{ route('ppat.work-sheets.index', ['process_type' => 'Akta']) }}">Akta</a></li>
+        <li class="nav-item"><a class="nav-link {{ $processType === 'Non-Akta' ? 'active' : '' }}" href="{{ route('ppat.work-sheets.index', ['process_type' => 'Non-Akta']) }}">Non-Akta</a></li>
+    </ul>
 
     @if (session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">{{ session('success') }}<button
@@ -88,12 +93,20 @@
                     <th>No.</th>
                     <th>Kode Pemesanan / Pemohon</th>
                     <th>Kode Lembar Kerja</th>
-                    <th>Tanggal</th>
-                    <th>Nomor Akta</th>
-                    <th>Akta</th>
+                    @if ($processType === 'Akta')
+                        <th>Tanggal</th>
+                        <th>Nomor Akta</th>
+                        <th>Jenis Akta</th>
+                    @else
+                        <th>Jenis Permohonan</th>
+                    @endif
                     <th>Status</th>
-                    <th>Pihak 1</th>
-                    <th>Pihak 2</th>
+                    @if ($processType === 'Akta')
+                        <th>Pihak 1</th>
+                        <th>Pihak 2</th>
+                    @else
+                        <th>Para Pihak</th>
+                    @endif
                     <th>Sertipikat</th>
                     <th>Nilai Transaksi</th>
                     <th>PPh</th>
@@ -205,7 +218,10 @@
                 processing: true,
                 serverSide: true,
                 scrollX: true,
-                ajax: @json(route('ppat.work-sheets.index')),
+                ajax: {
+                    url: @json(route('ppat.work-sheets.index')),
+                    data: function (data) { data.process_type = @json($processType); }
+                },
                 order: [],
                 columns: [{
                         data: 'DT_RowIndex',
@@ -227,27 +243,17 @@
                         data: 'code',
                         name: 'code'
                     },
-                    {
-                        data: 'deed_date',
-                        name: 'deed_date',
-                        searchable: false
-                    },
-                    {
-                        data: 'deed_number',
-                        name: 'deed_number',
-                        defaultContent: '-'
-                    },
-                    {
-                        data: 'service_name',
-                        name: 'service_name_snapshot',
-                        defaultContent: '-',
-                        render: (v) => v || '-'
-                    },
+                    @if ($processType === 'Akta')
+                    { data: 'deed_date', name: 'deed_date', searchable: false },
+                    { data: 'deed_number', name: 'deed_number', defaultContent: '-' },
+                    @endif
+                    { data: 'service_name', name: 'service_name_snapshot', defaultContent: '-', render: (v) => v || '-' },
                     {
                         data: 'completion_status',
                         name: 'completion_status',
                         render: value => value === 'Lengkap' ? '<span class="badge badge-success">Lengkap</span>' : '<span class="badge badge-warning">Belum lengkap</span>'
                     },
+                    @if ($processType === 'Akta')
                     {
                         data: 'party_one_name',
                         name: 'party_one',
@@ -260,6 +266,9 @@
                         searchable: false,
                         orderable: false
                     },
+                    @else
+                    { data: 'party_names', name: 'party_names', searchable: false, orderable: false },
+                    @endif
                     {
                         data: 'certificate_display',
                         name: 'certificate_details',

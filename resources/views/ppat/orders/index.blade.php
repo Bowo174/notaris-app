@@ -33,7 +33,7 @@
 
     <div class="table-responsive bg-white border rounded shadow-sm p-3">
         <table id="orders-table" class="table table-hover mb-0">
-            <thead class="thead-light"><tr><th>No.</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Judul Akta / Proses</th><th>Jenis Akta / Permohonan</th><th>Jenis Data</th><th>Status</th><th>Berkas</th><th>Tanggal</th><th>Catatan</th><th>Aksi</th><th>NIK</th></tr></thead>
+            <thead class="thead-light"><tr><th>No.</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Judul Pemesanan</th><th>Proses</th><th>Status</th><th>Berkas</th><th>Tanggal</th><th>Catatan</th><th>Aksi</th><th>NIK</th></tr></thead>
         </table>
     </div>
 
@@ -61,9 +61,9 @@
                         @foreach ($services as $service)
                             <label class="custom-control custom-checkbox py-1 mb-1"><input class="custom-control-input edit-order-service" type="checkbox" name="services[]" value="{{ $service->id }}" disabled><span class="custom-control-label">{{ $service->code }} - {{ $service->name }}</span></label>
                         @endforeach
-                    </div><small class="form-text text-muted">Jenis akta tidak dapat diubah setelah pemesanan dibuat. Untuk jenis akta tambahan, buat pemesanan baru.</small></div>
-                    <div class="form-group"><label id="edit_process_label" for="edit_other_service">Jenis Akta lainnya</label><input id="edit_other_service" name="other_service" class="form-control" maxlength="255" readonly></div>
-                    <div class="form-group"><label id="edit_title_label" for="edit_order_title">Judul Akta</label><input id="edit_order_title" name="title" class="form-control" maxlength="255" required></div>
+                    </div><small class="form-text text-muted">Jenis proses tidak dapat diubah setelah pemesanan dibuat.</small></div>
+                    <div class="form-group"><label>Daftar proses</label><div id="edit-process-list" class="border rounded p-2"></div></div>
+                    <div class="form-group"><label for="edit_order_title">Judul Pemesanan</label><input id="edit_order_title" name="title" class="form-control" maxlength="255" required></div>
                     <div class="form-group"><label for="edit_object_location">Informasi objek / lokasi</label><textarea id="edit_object_location" name="object_location" class="form-control" rows="2"></textarea></div>
                     <div class="form-group"><label for="edit_related_parties">Pihak lain yang terlibat</label><textarea id="edit_related_parties" name="related_parties" class="form-control" rows="2"></textarea></div>
                     <div class="form-group"><label for="edit_internal_notes">Catatan internal</label><textarea id="edit_internal_notes" name="internal_notes" class="form-control" rows="2"></textarea></div>
@@ -90,7 +90,7 @@
                 processing: true,
                 serverSide: true,
                 ajax: @json(route('ppat.orders.index')),
-                order: [[8, 'desc']],
+                order: [[7, 'desc']],
                 columns: [
                     { data: 'DT_RowIndex', name: 'DT_RowIndex', orderable: false, searchable: false },
                     { data: 'order_code', name: 'order_code' },
@@ -104,8 +104,7 @@
                         }
                     },
                     { data: 'title', name: 'title' },
-                    { data: 'service_name_snapshot', name: 'service_name_snapshot' },
-                    { data: 'process_type', name: 'process_type', className: 'text-center' },
+                    { data: 'processes_display', name: 'service_name_snapshot', orderable: false, searchable: false },
                     { data: 'status_control', name: 'status', orderable: false, searchable: false },
                     { data: 'files_count', name: 'files_count', searchable: false, className: 'text-center', render: value => `${value} berkas` },
                     { data: 'created_at', name: 'created_at' },
@@ -160,10 +159,9 @@
                 setValue('client[phone]', row.client_phone_snapshot);
                 setValue('client[email]', row.client_email_snapshot);
                 setValue('client[address]', row.client_address_snapshot);
-                setValue('other_service', row.other_service);
                 setValue('title', row.title);
-                document.getElementById('edit_process_label').textContent = row.process_type === 'Non-Akta' ? 'Jenis Permohonan' : 'Jenis Akta lainnya';
-                document.getElementById('edit_title_label').textContent = row.process_type === 'Non-Akta' ? 'Judul Proses' : 'Judul Akta';
+                const processes = row.processes_data || [];
+                $('#edit-process-list').html(processes.map(process => `<div class="mb-1"><span class="badge badge-light border">${escaped(process.process_type)}</span> ${escaped(process.name)}</div>`).join('') || '<span class="text-muted">Belum ada proses.</span>');
                 setValue('object_location', row.object_location);
                 setValue('related_parties', row.related_parties);
                 setValue('internal_notes', row.internal_notes);

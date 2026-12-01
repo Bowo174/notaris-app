@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class WorkSheet extends Model
 {
     protected $fillable = [
-        'order_id', 'service_id', 'service_name_snapshot', 'code', 'previous_code', 'deed_date', 'deed_number',
+        'order_id', 'order_process_id', 'service_id', 'service_name_snapshot', 'code', 'previous_code', 'deed_date', 'deed_number',
         'deed_name', 'party_one', 'party_two', 'parties', 'certificate_details', 'land_location',
         'land_area', 'building_area', 'transaction_value',
         'pbb_amount', 'bphtb_amount', 'bphtb_date', 'pph_amount', 'pph_date', 'completion_status',
@@ -36,6 +36,11 @@ class WorkSheet extends Model
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);
+    }
+
+    public function orderProcess(): BelongsTo
+    {
+        return $this->belongsTo(OrderProcess::class);
     }
 
     public function files(): HasMany

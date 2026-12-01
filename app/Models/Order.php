@@ -50,4 +50,14 @@ class Order extends Model
     {
         return $this->hasMany(WorkSheet::class);
     }
+
+    public function processes(): HasMany
+    {
+        return $this->hasMany(OrderProcess::class)->orderBy('id');
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
 }

@@ -8,12 +8,12 @@
 
 @section('content')
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
-        <div><h1 class="h3 mb-1 text-gray-800">Invoice</h1><p class="text-muted mb-0">Satu invoice untuk setiap jenis akta pada Lembar Kerja.</p></div>
+        <div><h1 class="h3 mb-1 text-gray-800">Invoice</h1><p class="text-muted mb-0">Satu invoice mencakup seluruh proses dalam satu Pemesanan.</p></div>
         <button type="button" class="btn btn-primary mt-3 mt-md-0" id="add-invoice"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Buat Invoice</button>
     </div>
     <div class="table-responsive bg-white border rounded shadow-sm p-3">
         <table id="invoices-table" class="table table-hover table-bordered mb-0" style="width:100%">
-            <thead class="thead-light"><tr><th>No.</th><th>Invoice</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Jenis Akta</th><th>Tanggal</th><th>Total</th><th>Dibayar</th><th>Sisa</th><th>Aksi</th></tr></thead>
+            <thead class="thead-light"><tr><th>No.</th><th>Invoice</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Proses</th><th>Jenis Data</th><th>Tanggal</th><th>Total</th><th>Dibayar</th><th>Sisa</th><th>Aksi</th></tr></thead>
         </table>
     </div>
 
@@ -26,16 +26,19 @@
                     <div class="alert alert-danger d-none" id="invoice-errors" role="alert"></div>
                     <h3 class="h6 font-weight-bold border-bottom pb-2">Data Invoice</h3>
                     <div class="form-row">
-                        <div class="form-group col-md-8"><label for="invoice-sheet">Jenis Akta / Pemesanan</label><select id="invoice-sheet" name="work_sheet_id" class="form-control" required><option value="">Pilih Lembar Kerja</option>@foreach($workSheets as $sheet)<option value="{{ $sheet->id }}" data-invoiced="{{ $sheet->invoice ? 1 : 0 }}" data-parties="{{ base64_encode(json_encode($sheet->invoice_parties)) }}" @disabled($sheet->invoice)>{{ $sheet->order?->order_code }} · {{ $sheet->order?->client_name_snapshot }} · {{ $sheet->service_name_snapshot }}</option>@endforeach</select><small class="text-muted">Setiap baris Lembar Kerja hanya dapat memiliki satu invoice.</small></div>
+                        <div class="form-group col-md-8"><label for="invoice-order">Pemesanan</label><select id="invoice-order" name="order_id" class="form-control" required><option value="">Pilih Pemesanan</option>@foreach($orders as $order)@php($orderInvoiced = $order->invoices_count > 0)<option value="{{ $order->id }}" data-invoiced="{{ $orderInvoiced ? 1 : 0 }}" @disabled($orderInvoiced)>{{ $order->order_code }} - {{ $order->client_name_snapshot }} - {{ $order->processes->pluck('name_snapshot')->filter()->implode(', ') }}</option>@endforeach</select><small class="text-muted">Seluruh jenis proses dalam Pemesanan digabung ke invoice ini.</small></div>
+                        <div class="form-group col-md-8"><label for="invoice-sheet">Proses / Pemesanan</label><select id="invoice-sheet" name="work_sheet_id" class="form-control" required><option value="">Pilih Lembar Kerja</option>@foreach($workSheets as $sheet)<option value="{{ $sheet->id }}" data-invoiced="{{ $sheet->invoice ? 1 : 0 }}" data-parties="{{ base64_encode(json_encode($sheet->invoice_parties)) }}" @disabled($sheet->invoice)>{{ $sheet->order?->order_code }} · {{ $sheet->order?->client_name_snapshot }} · {{ $sheet->orderProcess?->process_type ?: 'Akta' }} · {{ $sheet->service_name_snapshot }}</option>@endforeach</select><small class="text-muted">Setiap proses pada Lembar Kerja hanya dapat memiliki satu invoice.</small></div>
                         <div class="form-group col-md-4"><label for="invoice-date">Tanggal Invoice</label><input id="invoice-date" type="date" name="invoice_date" class="form-control" value="{{ now()->format('Y-m-d') }}" required></div>
-                        <div class="form-group col-md-6"><label for="seller-name">Nama Penjual</label><select id="seller-name" name="seller_name" class="form-control" required disabled><option value="">Pilih pihak dari Lembar Kerja</option></select></div>
-                        <div class="form-group col-md-6"><label for="buyer-name">Nama Pembeli</label><select id="buyer-name" name="buyer_name" class="form-control" required disabled><option value="">Pilih pihak dari Lembar Kerja</option></select></div>
                     </div>
-                    <h3 class="h6 font-weight-bold border-bottom pb-2 mt-2">NJOP</h3>
+                    <h3 class="h6 font-weight-bold border-bottom pb-2 mt-2">Data Objek dan NJOP</h3>
                     <div class="form-row">
+                        <div class="form-group col-md-3"><label for="land-area">Luas tanah (m2)</label><input id="land-area" name="land_area" type="number" min="0" class="form-control" value="0" required></div>
+                        <div class="form-group col-md-3"><label for="building-area">Luas bangunan (m2)</label><input id="building-area" name="building_area" type="number" min="0" class="form-control" value="0" required></div>
                         <div class="form-group col-md-6"><label for="land-rate">NJOP tanah / m² (Rp)</label><input id="land-rate" name="land_njop_rate" type="text" inputmode="numeric" autocomplete="off" class="form-control money-input" value="0"></div>
                         <div class="form-group col-md-6"><label for="building-rate">NJOP bangunan / m² (Rp)</label><input id="building-rate" name="building_njop_rate" type="text" inputmode="numeric" autocomplete="off" class="form-control money-input" value="0"></div>
                     </div>
+                    <fieldset class="form-group"><legend class="col-form-label pt-0">Perhitungan ZNT</legend><div class="btn-group btn-group-toggle" data-toggle="buttons"><label class="btn btn-outline-primary active"><input type="radio" name="transaction_multiplier" value="1" checked> ZNT x 1</label><label class="btn btn-outline-primary"><input type="radio" name="transaction_multiplier" value="2"> Non-ZNT x 2</label></div></fieldset>
+                    <div class="alert alert-light border d-flex justify-content-between mb-3"><span>Nilai transaksi otomatis</span><strong id="transaction-value">Rp 0</strong></div>
                     <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mt-2 mb-3"><h3 class="h6 font-weight-bold mb-0">Rincian Biaya</h3><button type="button" id="add-item" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Baris</button></div>
                     <div class="table-responsive"><table class="table table-sm table-bordered" id="items-table"><thead class="thead-light"><tr><th>Perihal</th><th>Harga / Dasar (Rp)</th><th>Tarif (%)</th><th>Jumlah (Rp)</th><th>Dibayar oleh</th><th></th></tr></thead><tbody></tbody></table></div>
                     <div class="border-top pt-3 text-right"><span class="text-muted mr-2">Total Invoice</span><strong class="h5 mb-0" id="invoice-total">Rp 0</strong></div>
@@ -69,11 +72,11 @@
         $(function () {
             const base = @json(url('/ppat/invoice'));
             const table = $('#invoices-table').DataTable({
-                processing: true, serverSide: true, ajax: @json(route('ppat.invoices.index')), order: [[5, 'desc']],
+                processing: true, serverSide: true, ajax: @json(route('ppat.invoices.index')), order: [[6, 'desc']],
                 columns: [
                     { data: 'DT_RowIndex', orderable: false, searchable: false }, { data: 'invoice_number', name: 'invoice_number' },
                     { data: 'order_code', name: 'order.order_code' }, { data: 'client_name', name: 'order.client_name_snapshot' },
-                    { data: 'service_name', name: 'workSheet.service_name_snapshot' }, { data: 'invoice_date', name: 'invoice_date', render: (value, type) => {
+                    { data: 'service_name', name: 'orderProcess.name_snapshot' }, { data: 'process_type', name: 'orderProcess.process_type' }, { data: 'invoice_date', name: 'invoice_date', render: (value, type) => {
                         if (type !== 'display' || !value) return value;
                         const [year, month, day] = String(value).slice(0, 10).split('-');
                         return `${day}/${month}/${year}`;
@@ -83,6 +86,8 @@
                 ], pageLength: 10, language: { emptyTable: 'Belum ada invoice', info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ invoice', infoEmpty: 'Tidak ada data', infoFiltered: '(disaring dari _MAX_ data)', lengthMenu: 'Tampilkan _MENU_ data', loadingRecords: 'Memuat data...', processing: 'Memproses...', search: 'Cari:', zeroRecords: 'Invoice tidak ditemukan', paginate: { first: 'Awal', last: 'Akhir', next: 'Berikutnya', previous: 'Sebelumnya' } }
             });
             const form = document.getElementById('invoice-form'), modal = $('#invoice-modal'), tbody = document.querySelector('#items-table tbody');
+            const orderSelect = document.getElementById('invoice-order'), legacySheetSelect = document.getElementById('invoice-sheet');
+            legacySheetSelect.closest('.form-group').classList.add('d-none'); legacySheetSelect.disabled = true;
             const csrf = document.querySelector('meta[name="csrf-token"]').content;
             function money(v) { return 'Rp ' + new Intl.NumberFormat('id-ID').format(Number(v || 0)); }
             function parseMoney(value) { return Number(String(value || '').replace(/\D/g, '') || 0); }
@@ -116,15 +121,21 @@
                     row.querySelector('.item-payer').name = `items[${i}][payer]`;
                 });
                 document.getElementById('invoice-total').textContent = money(total);
+                const land = Number(form.elements.land_area.value || 0), building = Number(form.elements.building_area.value || 0);
+                const multiplier = Number(form.elements.transaction_multiplier.value || 1);
+                const transaction = (parseMoney(form.elements.land_njop_rate.value) * land + parseMoney(form.elements.building_njop_rate.value) * building) * multiplier;
+                document.getElementById('transaction-value').textContent = money(transaction);
             }
             function reset() {
                 form.reset(); tbody.replaceChildren(); addItem(); form.action = @json(route('ppat.invoices.store'));
                 document.getElementById('invoice-method').value = 'POST'; document.getElementById('invoice-date').value = @json(now()->format('Y-m-d'));
                 document.getElementById('invoice-errors').classList.add('d-none'); document.getElementById('payment-history').classList.add('d-none');
-                document.getElementById('invoice-sheet').disabled = false;
-                document.querySelectorAll('#invoice-sheet option[data-invoiced="1"]').forEach(option => { option.disabled = true; option.hidden = true; });
+                orderSelect.disabled = false;
+                orderSelect.value = '';
+                [...orderSelect.options].forEach(option => { if (option.dataset.invoiced === '1') { option.disabled = true; option.hidden = true; } });
+                form.elements.land_area.value = 0; form.elements.building_area.value = 0;
+                form.elements.transaction_multiplier.value = '1';
                 document.querySelectorAll('.money-input').forEach(input => { input.value = moneyText(input.value); });
-                for (const id of ['seller-name', 'buyer-name']) { const select = document.getElementById(id); select.replaceChildren(new Option('Pilih pihak dari Lembar Kerja', '')); select.disabled = true; }
             }
             $('#add-invoice').on('click', () => { reset(); $('#invoice-modal-title').text('Buat Invoice'); modal.modal('show'); });
             $('#add-item').on('click', () => addItem());
@@ -134,37 +145,26 @@
                 if (event.target.matches('.item-price')) calculate();
             });
             tbody.addEventListener('click', e => { if (e.target.closest('.remove-item')) { e.target.closest('tr').remove(); calculate(); } });
-            document.getElementById('invoice-sheet').addEventListener('change', function () {
-                const option = this.selectedOptions[0];
-                if (!option?.value) return;
-                if (option.dataset.invoiced === '1' && document.getElementById('invoice-method').value !== 'PATCH') return;
-                const parties = JSON.parse(atob(option.dataset.parties || 'W10='));
-                for (const id of ['seller-name', 'buyer-name']) {
-                    const select = document.getElementById(id); select.replaceChildren(new Option('Pilih pihak', ''));
-                    parties.forEach(party => select.add(new Option(`Pihak ${party.group} · ${party.name}`, party.name)));
-                    select.disabled = parties.length === 0;
-                }
-                const seller = parties.find(party => party.group === 1), buyer = parties.find(party => party.group === 2);
-                if (seller) document.getElementById('seller-name').value = seller.name;
-                if (buyer) document.getElementById('buyer-name').value = buyer.name;
+            document.getElementById('invoice-modal').addEventListener('input', event => {
+                if (['land_area', 'building_area', 'land_njop_rate', 'building_njop_rate'].includes(event.target.name)) calculate();
+            });
+            document.getElementById('invoice-modal').addEventListener('change', event => {
+                if (event.target.name === 'transaction_multiplier') calculate();
             });
             $('#invoices-table').on('click', '.js-edit-invoice', function () {
                 const row = table.row($(this).closest('tr')).data(); if (!row) return;
                 reset(); form.action = base + '/' + row.id; document.getElementById('invoice-method').value = 'PATCH';
                 $('#invoice-modal-title').text('Edit Invoice ' + row.invoice_number);
-                const sheetSelect = document.getElementById('invoice-sheet');
-                const sheetOption = [...sheetSelect.options].find(option => option.value === String(row.work_sheet_id));
-                if (sheetOption) { sheetOption.hidden = false; sheetOption.disabled = false; }
-                sheetSelect.value = row.work_sheet_id; sheetSelect.dispatchEvent(new Event('change'));
-                for (const key of ['invoice_date','land_njop_rate','building_njop_rate']) {
+                const orderId = row.billing_order_id || row.order_id;
+                const orderOption = [...orderSelect.options].find(option => option.value === String(orderId));
+                if (orderOption) { orderOption.hidden = false; orderOption.disabled = false; }
+                orderSelect.value = orderId || '';
+                for (const key of ['invoice_date','land_njop_rate','building_njop_rate','land_area','building_area','transaction_multiplier']) {
                     if (form.elements[key]) form.elements[key].value = row[key] ?? '';
                 }
                 form.elements.invoice_date.value = String(row.invoice_date || '').slice(0, 10);
                 for (const key of ['land_njop_rate','building_njop_rate']) form.elements[key].value = moneyText(row[key] ?? 0);
-                document.getElementById('seller-name').value = row.seller_name;
-                document.getElementById('buyer-name').value = row.buyer_name;
-                document.getElementById('invoice-sheet').disabled = true;
-                for (const id of ['seller-name', 'buyer-name']) document.getElementById(id).disabled = false;
+                orderSelect.disabled = true;
                 tbody.replaceChildren(); (row.items || []).forEach(item => addItem(item));
                 const paid = Number(row.payments_sum_amount || (row.payments || []).reduce((n, p) => n + Number(p.amount), 0));
                 document.getElementById('payment-list').textContent = (row.payments || []).map(p => `${p.payment_date} · ${money(p.amount)}${p.note ? ' · ' + p.note : ''}`).join(' | ') || 'Belum ada pembayaran.';
@@ -195,14 +195,14 @@
                 e.preventDefault(); calculate(); const button = document.getElementById('save-invoice'), errors = document.getElementById('invoice-errors');
                 button.disabled = true; errors.classList.add('d-none');
                 try {
-                    const selectedSheetId = form.elements.work_sheet_id.value;
+                    const selectedOrderId = form.elements.order_id.value;
                     const payload = new FormData(form);
-                    payload.set('work_sheet_id', form.elements.work_sheet_id.value);
+                    payload.set('order_id', selectedOrderId);
                     form.querySelectorAll('.money-input[name]').forEach(input => payload.set(input.name, String(parseMoney(input.value))));
                     const response = await fetch(form.action, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: payload });
                     const result = await response.json(); if (!response.ok) throw new Error(Object.values(result.errors || {}).flat().join(' · ') || result.message || 'Invoice gagal disimpan.');
                     if (document.getElementById('invoice-method').value === 'POST') {
-                        const option = [...document.getElementById('invoice-sheet').options].find(item => item.value === selectedSheetId);
+                        const option = [...orderSelect.options].find(item => item.value === selectedOrderId);
                         if (option) { option.dataset.invoiced = '1'; option.disabled = true; option.hidden = true; }
                     }
                     modal.modal('hide'); table.ajax.reload(null, false); Swal.fire({ icon: 'success', title: 'Berhasil', text: result.message, timer: 1600, showConfirmButton: false });
@@ -252,8 +252,8 @@
                 if (!result.isConfirmed) return;
                 const response = await fetch(base + '/' + row.id, { method: 'DELETE', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } });
                 if (!response.ok) { Swal.fire({ icon: 'error', title: 'Gagal menghapus invoice' }); return; }
-                const option = [...document.getElementById('invoice-sheet').options].find(item => item.value === String(row.work_sheet_id));
-                if (option) { option.dataset.invoiced = '0'; option.disabled = false; option.hidden = false; }
+                const option = [...orderSelect.options].find(item => item.value === String(row.billing_order_id));
+                if (option && row.billing_order_id) { option.dataset.invoiced = '0'; option.disabled = false; option.hidden = false; }
                 table.ajax.reload(null, false);
             });
         });

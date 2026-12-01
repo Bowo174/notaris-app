@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard') | Notaris App</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="{{ asset('template_dashboard/vendor/fontawesome-free/css/all.min.css') }}" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i" rel="stylesheet">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i&display=swap" rel="stylesheet"></noscript>
     <link href="{{ asset('template_dashboard/css/sb-admin-2.min.css') }}" rel="stylesheet">
     <style>
         .bg-gradient-primary { background-color: #174a45; background-image: linear-gradient(180deg, #205b54 10%, #123d39 100%); }
@@ -16,16 +19,13 @@
         .btn-primary:hover { background-color: #123d39; border-color: #123d39; }
         .sidebar-brand-text { font-size: .92rem; }
         #accordionSidebar, #content-wrapper { transition-duration: .28s; transition-timing-function: ease; }
-        #wrapper { transition: opacity .16s ease, transform .16s ease; }
-        body.page-enter #wrapper { opacity: 0; transform: translateY(5px); }
-        body.page-leaving #wrapper { opacity: 0; transform: translateY(-3px); }
         @media (prefers-reduced-motion: reduce) {
-            #accordionSidebar, #content-wrapper, #wrapper { transition: none !important; }
+            #accordionSidebar, #content-wrapper { transition: none !important; }
         }
     </style>
     @stack('styles')
 </head>
-<body id="page-top" class="page-enter">
+<body id="page-top">
     <script>
         try {
             if (localStorage.getItem(@json('notaris.sidebar.collapsed.' . strtolower($role))) === 'true') {
@@ -149,29 +149,6 @@
                 }, 0);
             }
 
-            window.requestAnimationFrame(function () {
-                document.body.classList.remove('page-enter');
-            });
-
-            window.addEventListener('pageshow', function (event) {
-                if (!event.persisted) return;
-                document.body.classList.remove('page-leaving', 'page-enter');
-            });
-
-            document.addEventListener('click', function (event) {
-                const link = event.target.closest('a[href]');
-                if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                if (link.target && link.target !== '_self' || link.hasAttribute('download')) return;
-
-                const destination = new URL(link.href, window.location.href);
-                if (destination.origin !== window.location.origin) return;
-                if (destination.pathname === window.location.pathname && destination.search === window.location.search) return;
-
-                event.preventDefault();
-                if (document.body.classList.contains('page-leaving')) return;
-                document.body.classList.add('page-leaving');
-                window.setTimeout(function () { window.location.assign(destination.href); }, 130);
-            });
         })();
     </script>
 </body>

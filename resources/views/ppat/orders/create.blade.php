@@ -129,36 +129,49 @@
                         value="1" @checked(old('has_other_process'))>
                     <label class="custom-control-label" for="has_other_process">Ada proses yang lainnya?</label>
                 </div>
+                @php($extraProcesses = is_array(old('extra_processes')) && count(old('extra_processes')) ? old('extra_processes') : [[]])
                 <div id="other-process-fields" class="border rounded p-3 mb-3" @if (!old('has_other_process')) hidden @endif>
-                    <fieldset class="form-group mb-3">
-                        <legend class="col-form-label pt-0">Apakah data ini termasuk Akta atau Non-Akta?</legend>
-                        <div class="custom-control custom-radio custom-control-inline">
-                            <input class="custom-control-input" type="radio" id="process_type_akta" name="process_type"
-                                value="Akta" @checked(old('process_type', 'Akta') === 'Akta')>
-                            <label class="custom-control-label" for="process_type_akta">Akta</label>
-                        </div>
-                        <div class="custom-control custom-radio custom-control-inline">
-                            <input class="custom-control-input" type="radio" id="process_type_non_akta" name="process_type"
-                                value="Non-Akta" @checked(old('process_type') === 'Non-Akta')>
-                            <label class="custom-control-label" for="process_type_non_akta">Non-Akta</label>
-                        </div>
-                    </fieldset>
-                    <div id="other-deed-field" class="form-group mb-0">
-                        <label for="other_service">Jenis Akta Lainnya</label>
-                        <input id="other_service" name="other_service" class="form-control" maxlength="255"
-                            value="{{ old('other_service') }}">
+                    <div id="extra-process-list">
+                        @foreach ($extraProcesses as $index => $extraProcess)
+                            <div class="extra-process-row border-bottom pb-3 mb-3">
+                                <fieldset class="form-group mb-2">
+                                    <legend class="col-form-label pt-0">Apakah proses ini termasuk Akta atau Non-Akta?</legend>
+                                    @foreach (['Akta', 'Non-Akta'] as $type)
+                                        <div class="custom-control custom-radio custom-control-inline">
+                                            <input class="custom-control-input extra-process-type" type="radio"
+                                                id="extra-type-{{ $index }}-{{ $type === 'Akta' ? 'akta' : 'non-akta' }}"
+                                                name="extra_processes[{{ $index }}][process_type]" value="{{ $type }}"
+                                                @checked(($extraProcess['process_type'] ?? '') === $type)>
+                                            <label class="custom-control-label"
+                                                for="extra-type-{{ $index }}-{{ $type === 'Akta' ? 'akta' : 'non-akta' }}">{{ $type }}</label>
+                                        </div>
+                                    @endforeach
+                                </fieldset>
+                                <div class="extra-process-akta form-group mb-2">
+                                    <label>Jenis Akta Lainnya</label>
+                                    <input class="form-control extra-process-value" name="extra_processes[{{ $index }}][value]"
+                                        maxlength="255" value="{{ ($extraProcess['process_type'] ?? '') === 'Akta' ? ($extraProcess['value'] ?? '') : '' }}">
+                                </div>
+                                <div class="extra-process-non-akta form-group mb-0" hidden>
+                                    <label>Jenis Permohonan</label>
+                                    <select class="form-control extra-process-value" name="extra_processes[{{ $index }}][value]">
+                                        <option value="">Pilih jenis permohonan</option>
+                                        @foreach ($nonAktaRequestTypes as $requestType)
+                                            <option value="{{ $requestType }}" @selected(($extraProcess['process_type'] ?? '') === 'Non-Akta' && ($extraProcess['value'] ?? '') === $requestType)>{{ $requestType }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-danger remove-extra-process mt-2" @if (count($extraProcesses) < 2) hidden @endif>
+                                    <i class="fas fa-trash mr-1" aria-hidden="true"></i>Hapus proses
+                                </button>
+                            </div>
+                        @endforeach
                     </div>
-                    <div id="non-akta-field" class="form-group mb-0" hidden>
-                        <label for="process_request">Jenis Permohonan</label>
-                        <select id="process_request" name="process_request" class="form-control">
-                            <option value="">Pilih jenis permohonan</option>
-                            @foreach ($nonAktaRequestTypes as $requestType)
-                                <option value="{{ $requestType }}" @selected(old('process_request') === $requestType)>{{ $requestType }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    <button type="button" id="add-extra-process" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah proses lainnya
+                    </button>
                 </div>
-                <div class="form-group"><label id="title-label" for="title">{{ old('process_type') === 'Non-Akta' ? 'Judul Proses' : 'Judul Akta' }}</label><input id="title" name="title"
+                <div class="form-group"><label for="title">Judul Pemesanan</label><input id="title" name="title"
                         value="{{ old('title') }}" class="form-control" maxlength="255" required></div>
                 <div class="form-group"><label for="object_location">Informasi objek / lokasi</label>
                     <textarea id="object_location" name="object_location" class="form-control"
@@ -204,13 +217,9 @@
             const nikInput = document.getElementById('client_nik');
             const hasOtherProcess = document.getElementById('has_other_process');
             const otherProcessFields = document.getElementById('other-process-fields');
-            const processTypeInputs = document.querySelectorAll('[name="process_type"]');
-            const otherDeedField = document.getElementById('other-deed-field');
-            const nonAktaField = document.getElementById('non-akta-field');
-            const otherService = document.getElementById('other_service');
-            const processRequest = document.getElementById('process_request');
-            const titleLabel = document.getElementById('title-label');
             const serviceInputs = document.querySelectorAll('#service-options input[name="services[]"]');
+            const extraProcessList = document.getElementById('extra-process-list');
+            let extraProcessIndex = {{ count($extraProcesses) }};
 
             nikInput.addEventListener('input', function () {
                 nikInput.value = nikInput.value.replace(/\D/g, '').slice(0, 16);
@@ -238,26 +247,43 @@
 
             function updateProcessFields() {
                 const isShown = hasOtherProcess.checked;
-                const processType = document.querySelector('[name="process_type"]:checked')?.value || 'Akta';
-                const isNonAkta = isShown && processType === 'Non-Akta';
                 otherProcessFields.hidden = !isShown;
-                otherDeedField.hidden = !isShown || isNonAkta;
-                nonAktaField.hidden = !isNonAkta;
-                processTypeInputs.forEach(input => {
-                    input.required = isShown;
-                    input.disabled = !isShown;
+                extraProcessList.querySelectorAll('.extra-process-row').forEach(row => {
+                    const isNonAkta = row.querySelector('.extra-process-type:checked')?.value === 'Non-Akta';
+                    const aktaField = row.querySelector('.extra-process-akta');
+                    const nonAktaField = row.querySelector('.extra-process-non-akta');
+                    const aktaInput = aktaField.querySelector('.extra-process-value');
+                    const nonAktaInput = nonAktaField.querySelector('.extra-process-value');
+                    const radios = row.querySelectorAll('.extra-process-type');
+                    radios.forEach(input => { input.required = isShown; input.disabled = !isShown; });
+                    aktaField.hidden = isNonAkta;
+                    nonAktaField.hidden = !isNonAkta;
+                    aktaInput.disabled = !isShown || isNonAkta;
+                    nonAktaInput.disabled = !isShown || !isNonAkta;
+                    aktaInput.required = isShown && !isNonAkta;
+                    nonAktaInput.required = isShown && isNonAkta;
                 });
-                otherService.required = isShown && !isNonAkta;
-                otherService.disabled = !isShown || isNonAkta;
-                processRequest.required = isNonAkta;
-                processRequest.disabled = !isNonAkta;
-                serviceInputs.forEach(input => { input.disabled = isNonAkta; });
-                serviceFilter.disabled = isNonAkta;
-                titleLabel.textContent = isNonAkta ? 'Judul Proses' : 'Judul Akta';
             }
 
             hasOtherProcess.addEventListener('change', updateProcessFields);
-            processTypeInputs.forEach(input => input.addEventListener('change', updateProcessFields));
+            extraProcessList.addEventListener('change', updateProcessFields);
+            serviceInputs.forEach(input => input.addEventListener('change', updateProcessFields));
+            document.getElementById('add-extra-process').addEventListener('click', function () {
+                const index = extraProcessIndex++;
+                const row = document.createElement('div');
+                row.className = 'extra-process-row border-bottom pb-3 mb-3';
+                row.innerHTML = `<fieldset class="form-group mb-2"><legend class="col-form-label pt-0">Apakah proses ini termasuk Akta atau Non-Akta?</legend><div class="custom-control custom-radio custom-control-inline"><input class="custom-control-input extra-process-type" type="radio" id="extra-type-${index}-akta" name="extra_processes[${index}][process_type]" value="Akta" required><label class="custom-control-label" for="extra-type-${index}-akta">Akta</label></div><div class="custom-control custom-radio custom-control-inline"><input class="custom-control-input extra-process-type" type="radio" id="extra-type-${index}-non-akta" name="extra_processes[${index}][process_type]" value="Non-Akta"><label class="custom-control-label" for="extra-type-${index}-non-akta">Non-Akta</label></div></fieldset><div class="extra-process-akta form-group mb-2"><label>Jenis Akta Lainnya</label><input class="form-control extra-process-value" name="extra_processes[${index}][value]" maxlength="255"></div><div class="extra-process-non-akta form-group mb-0" hidden><label>Jenis Permohonan</label><select class="form-control extra-process-value" name="extra_processes[${index}][value]" disabled><option value="">Pilih jenis permohonan</option>${@json($nonAktaRequestTypes).map(value => `<option value="${value}">${value}</option>`).join('')}</select></div><button type="button" class="btn btn-sm btn-outline-danger remove-extra-process mt-2"><i class="fas fa-trash mr-1" aria-hidden="true"></i>Hapus proses</button>`;
+                extraProcessList.appendChild(row);
+                updateProcessFields();
+            });
+            extraProcessList.addEventListener('click', function (event) {
+                const button = event.target.closest('.remove-extra-process');
+                if (!button) return;
+                button.closest('.extra-process-row').remove();
+                const rows = extraProcessList.querySelectorAll('.extra-process-row');
+                rows.forEach(row => { row.querySelector('.remove-extra-process').hidden = rows.length < 2; });
+                updateProcessFields();
+            });
             updateProcessFields();
 
             const search = document.getElementById('client-search');

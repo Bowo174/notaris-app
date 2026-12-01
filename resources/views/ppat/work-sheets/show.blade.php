@@ -5,7 +5,7 @@
 @section('content')
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
         <div>
-            <a href="{{ route('ppat.work-sheets.index') }}" class="small text-primary"><i class="fas fa-arrow-left mr-1" aria-hidden="true"></i>Kembali ke Lembar Kerja</a>
+            <a href="{{ route('ppat.work-sheets.index', ['process_type' => $isDeed ? 'Akta' : 'Non-Akta']) }}" class="small text-primary"><i class="fas fa-arrow-left mr-1" aria-hidden="true"></i>Kembali ke Lembar Kerja</a>
             <h1 class="h3 text-gray-800 mt-2 mb-1">{{ $sheet->service_name_snapshot ?: $sheet->service?->name ?: 'Lembar Kerja' }}</h1>
             @if ($sheet->completion_status === 'Lengkap' && $sheet->code)<div class="small text-muted">{{ $sheet->code }}</div>@endif
             <p class="text-muted mb-0">{{ $sheet->order?->client_name_snapshot }} · {{ $sheet->order?->title }}</p>
@@ -17,17 +17,22 @@
         <div class="col-lg-8">
             <div class="alert {{ $sheet->completion_status === 'Lengkap' ? 'alert-success' : 'alert-warning' }}">Status kelengkapan: <strong>{{ $sheet->completion_status ?: 'Belum lengkap' }}</strong></div>
             <section class="bg-white border rounded shadow-sm p-4 mb-4">
-                <h2 class="h5 font-weight-bold text-gray-800 mb-3">Data Akta</h2>
+                <h2 class="h5 font-weight-bold text-gray-800 mb-3">{{ $isDeed ? 'Data Akta' : 'Data Non-Akta' }}</h2>
                 <dl class="row mb-0">
-                    <dt class="col-sm-4">Tanggal</dt><dd class="col-sm-8">{{ $sheet->deed_date?->format('d/m/Y') ?? '-' }}</dd>
-                    <dt class="col-sm-4">Nomor akta</dt><dd class="col-sm-8">{{ $sheet->deed_number ?: '-' }}</dd>
-                    <dt class="col-sm-4">Jenis akta</dt><dd class="col-sm-8">{{ $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-' }}</dd>
+                    @if ($isDeed)
+                        <dt class="col-sm-4">Tanggal</dt><dd class="col-sm-8">{{ $sheet->deed_date?->format('d/m/Y') ?? '-' }}</dd>
+                        <dt class="col-sm-4">Nomor akta</dt><dd class="col-sm-8">{{ $sheet->deed_number ?: '-' }}</dd>
+                        <dt class="col-sm-4">Jenis Akta</dt>
+                    @else
+                        <dt class="col-sm-4">Jenis Permohonan</dt>
+                    @endif
+                    <dd class="col-sm-8">{{ $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-' }}</dd>
                 </dl>
             </section>
 
-            @foreach (($sheet->parties ?: [['people' => (isset($sheet->party_one['people']) ? $sheet->party_one['people'] : ($sheet->party_one ? [$sheet->party_one] : []))], ['people' => (isset($sheet->party_two['people']) ? $sheet->party_two['people'] : ($sheet->party_two ? [$sheet->party_two] : []))]]) as $partyIndex => $party)
+            @foreach ($partyGroups as $partyIndex => $party)
                 <section class="bg-white border rounded shadow-sm p-4 mb-4">
-                    <h2 class="h5 font-weight-bold text-gray-800 mb-3">Pihak {{ $partyIndex + 1 }}</h2>
+                    <h2 class="h5 font-weight-bold text-gray-800 mb-3">{{ $isDeed ? 'Pihak '.($partyIndex + 1) : 'Daftar Orang' }}</h2>
                     @php($people = $party['people'] ?? [])
                     @forelse ($people as $personIndex => $person)
                         <div class="border rounded p-3 mb-3"><h3 class="h6">Orang {{ $personIndex + 1 }} · {{ data_get($person, 'name') ?: '-' }}</h3>
@@ -78,7 +83,7 @@
             <section class="bg-white border rounded shadow-sm p-4">
                 <h2 class="h6 font-weight-bold text-gray-800 mb-3">Asal Pemesanan</h2>
                 <div class="mb-2"><span class="small text-muted d-block">Pemohon</span>{{ $sheet->order?->client_name_snapshot ?: '-' }}</div>
-                <div class="mb-2"><span class="small text-muted d-block">Jenis akta</span>{{ $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-' }}</div>
+                <div class="mb-2"><span class="small text-muted d-block">{{ $isDeed ? 'Jenis Akta' : 'Jenis Permohonan' }}</span>{{ $sheet->service_name_snapshot ?: $sheet->service?->name ?: $sheet->order?->other_service ?: '-' }}</div>
                 <div><span class="small text-muted d-block">Dibuat</span>{{ $sheet->order?->created_at?->format('d/m/Y H:i') ?: '-' }}</div>
             </section>
         </div>

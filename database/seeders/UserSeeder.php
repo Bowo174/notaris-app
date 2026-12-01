@@ -39,5 +39,11 @@ class UserSeeder extends Seeder
             ['name' => 'User PPAT', 'password' => Hash::make('Ppat@12345')],
         );
         $ppat->syncRoles([$ppatRole]);
+
+        $ppat2 = User::firstOrCreate(
+            ['email' => 'ppat2@notaris.app'],
+            ['name' => 'User PPAT 2', 'password' => Hash::make('Ppat@12345')],
+        );
+        $ppat2->syncRoles([$ppatRole]);
     }
 }

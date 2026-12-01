@@ -55,7 +55,7 @@ class RoleWorkspaceController extends Controller
         $orders = $this->ppatOrders()->whereBetween('created_at', [$start, $end]);
         $worksheets = $this->ppatWorkSheets()->whereBetween('created_at', [$start, $end]);
         $invoices = $this->ppatInvoices()->whereBetween('invoice_date', [$start->toDateString(), $end->toDateString()]);
-        $payments = InvoicePayment::query()->whereHas('invoice', fn (Builder $invoice) => $invoice->whereHas('workSheet', fn (Builder $sheet) => $this->wherePpatSheet($sheet)))
+        $payments = InvoicePayment::query()->whereHas('invoice', fn (Builder $invoice) => $this->wherePpatInvoice($invoice))
             ->whereBetween('payment_date', [$start->toDateString(), $end->toDateString()]);
 
         foreach ($this->monthlyCounts(clone $orders, 'created_at') as $row) $months[$row->period]['orders'] = (int) $row->total;
@@ -113,7 +113,19 @@ class RoleWorkspaceController extends Controller
 
     private function ppatInvoices(): Builder
     {
-        return Invoice::query()->whereHas('workSheet', fn (Builder $sheet) => $this->wherePpatSheet($sheet));
+        return Invoice::query()->where(fn (Builder $invoice) => $this->wherePpatInvoice($invoice));
+    }
+
+    private function wherePpatInvoice(Builder $invoice): Builder
+    {
+        return $invoice->whereHas('orderProcess.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('orderProcess.order.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('orderProcess.order.services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('order.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('order.services', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('order.processes.service', fn (Builder $service) => $service->where('service_type', 'PPAT'))
+            ->orWhereHas('order', fn (Builder $order) => $order->whereNull('service_id')->whereNotNull('other_service'))
+            ->orWhereHas('workSheet', fn (Builder $sheet) => $this->wherePpatSheet($sheet));
     }
 
     private function monthlyCounts(Builder $query, string $dateColumn)

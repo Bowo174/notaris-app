@@ -348,6 +348,13 @@ class PpatReceiptDocument
     private function serviceNames(Order $order): array
     {
         $order->loadMissing('services');
+        if ($order->exists) {
+            $order->loadMissing('processes');
+            if ($order->processes->isNotEmpty()) {
+                return $order->processes->pluck('name_snapshot')->all();
+            }
+        }
+
         $names = $order->services->map(fn ($service) => $service->pivot->service_name_snapshot ?: $service->name)->all();
         if ($order->services->isEmpty() && filled($order->service_name_snapshot)) {
             $names[] = $order->service_name_snapshot;
