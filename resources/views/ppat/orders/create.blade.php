@@ -92,8 +92,9 @@
                     <div class="form-group col-md-6"><label for="client_phone">No. WhatsApp</label><input id="client_phone"
                             name="client[phone]" value="{{ old('client.phone') }}" class="form-control" maxlength="24">
                     </div>
-                    <div class="form-group col-md-6"><label for="client_email">Email</label><input id="client_email"
-                            name="client[email]" type="email" value="{{ old('client.email') }}" class="form-control"
+                    <div class="form-group col-md-6"><label for="client_email">Email <span
+                                class="text-muted font-weight-normal">(opsional, isi - jika tidak ada)</span></label><input id="client_email"
+                            name="client[email]" type="text" inputmode="email" value="{{ old('client.email') }}" class="form-control"
                             maxlength="255"></div>
                     <div class="form-group col-12"><label for="client_address">Alamat</label>
                         <textarea id="client_address" name="client[address]" class="form-control"

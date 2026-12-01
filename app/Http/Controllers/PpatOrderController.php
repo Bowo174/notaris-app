@@ -93,6 +93,8 @@ class PpatOrderController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $this->normalizeOptionalClientEmail($request);
+
         $validated = $request->validate([
             'client_mode' => ['required', Rule::in(['existing', 'new'])],
             'client_profile_id' => ['nullable', 'required_if:client_mode,existing', 'exists:client_profiles,id'],
@@ -195,6 +197,8 @@ class PpatOrderController extends Controller
     {
         $order->load(['client', 'service', 'services']);
         abort_unless($this->isPpatOrder($order), 404);
+
+        $this->normalizeOptionalClientEmail($request);
 
         $validated = $request->validate([
             'client.name' => ['required', 'string', 'max:255'],
@@ -316,6 +320,16 @@ class PpatOrderController extends Controller
             'dashboardRoute' => 'ppat.dashboard',
             'accessibleServices' => Service::query()->where('service_type', 'PPAT')->orderBy('name')->get(['id', 'code', 'name', 'service_type']),
         ];
+    }
+
+    private function normalizeOptionalClientEmail(Request $request): void
+    {
+        $email = $request->input('client.email');
+        if (is_string($email) && trim($email) === '-') {
+            $client = (array) $request->input('client', []);
+            $client['email'] = null;
+            $request->merge(['client' => $client]);
+        }
     }
 
     private function isPpatOrder(Order $order): bool

@@ -52,7 +52,7 @@
                         <div class="form-group col-md-6"><label for="edit_client_nik">NIK / nomor identitas</label><input id="edit_client_nik" name="client[nik]" class="form-control" maxlength="16" inputmode="numeric" autocomplete="off"><small class="form-text text-muted">Masukkan tepat 16 digit angka.</small></div>
                         <div class="form-group col-md-6"><label for="edit_represented">Nama pihak yang diwakili</label><input id="edit_represented" name="client[represented_party_name]" class="form-control" maxlength="255"></div>
                         <div class="form-group col-md-6"><label for="edit_client_phone">No. WhatsApp</label><input id="edit_client_phone" name="client[phone]" class="form-control" maxlength="24" required></div>
-                        <div class="form-group col-md-6"><label for="edit_client_email">Email</label><input id="edit_client_email" name="client[email]" type="email" class="form-control" maxlength="255"></div>
+                        <div class="form-group col-md-6"><label for="edit_client_email">Email <span class="text-muted font-weight-normal">(opsional, isi - jika tidak ada)</span></label><input id="edit_client_email" name="client[email]" type="text" inputmode="email" class="form-control" maxlength="255"></div>
                         <div class="form-group col-12"><label for="edit_client_address">Alamat</label><textarea id="edit_client_address" name="client[address]" class="form-control" rows="2" required></textarea></div>
                     </div>
 
