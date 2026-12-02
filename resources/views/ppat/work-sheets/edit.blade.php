@@ -9,7 +9,7 @@
 </div>
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
-<form method="post" action="{{ route('ppat.work-sheets.update', $sheet) }}" enctype="multipart/form-data" id="worksheet-form">
+<form method="post" action="{{ route('ppat.work-sheets.update', $sheet) }}" enctype="multipart/form-data" id="worksheet-form" novalidate>
     @csrf @method('PATCH')
     <input type="hidden" name="process_type" value="{{ $processType }}">
     <section class="card shadow-sm mb-4"><div class="card-body">
@@ -43,8 +43,8 @@
         <details open><summary class="h5 font-weight-bold mb-3">Sertipikat dan Pajak</summary>
             <div class="form-group"><label>Data sertipikat</label><textarea class="form-control" name="certificate_details" rows="3">{{ old('certificate_details', $sheet->certificate_details) }}</textarea></div>
             <div class="form-group"><label>Letak Tanah dan Bangunan</label><textarea class="form-control" name="land_location" rows="2">{{ old('land_location', $sheet->land_location) }}</textarea></div>
-            <div class="form-row"><div class="form-group col-md-6"><label>Luas Tanah (m²)</label><input class="form-control" name="land_area" value="{{ old('land_area', $sheet->land_area) }}"></div>
-            <div class="form-group col-md-6"><label>Luas Bangunan (BGN) (m²)</label><input class="form-control" name="building_area" value="{{ old('building_area', $sheet->building_area) }}"></div></div>
+            <div class="form-row"><div class="form-group col-md-6"><label>Luas Tanah (m²)</label><input type="number" min="0" step="any" inputmode="decimal" class="form-control area-input" name="land_area" value="{{ old('land_area', $sheet->land_area) }}"></div>
+            <div class="form-group col-md-6"><label>Luas Bangunan (BGN) (m²)</label><input type="number" min="0" step="any" inputmode="decimal" class="form-control area-input" name="building_area" value="{{ old('building_area', $sheet->building_area) }}"></div></div>
             <div class="form-row"><div class="form-group col-md-6"><label>Nilai transaksi (Rp)</label><input class="form-control money-input" name="transaction_value" value="{{ old('transaction_value', $sheet->transaction_value) }}"></div>
             <div class="form-group col-md-6"><label>Nomor PBB (NOP)</label><input class="form-control" name="pbb_amount" id="pbb_amount" maxlength="24" placeholder="00.00.000.000.000-0000.0" value="{{ old('pbb_amount', $sheet->pbb_amount) }}"><small class="form-text text-muted">Format: 00.00.000.000.000-0000.0</small></div>
             <div class="form-group col-md-6"><label>Tanggal BPHTB</label><input type="date" class="form-control" name="bphtb_date" value="{{ old('bphtb_date', $sheet->bphtb_date?->format('Y-m-d')) }}"></div>
@@ -71,6 +71,7 @@
 .person-drawer-backdrop{position:fixed;z-index:1050;inset:0;background:#0006;opacity:0;visibility:hidden;transition:.25s}.person-drawer-backdrop.open{opacity:1;visibility:visible}
 .party-card{border:1px solid #dee2e6;border-radius:.35rem;padding:1rem;margin-bottom:1rem}.person-card{background:#f8f9fc;border:1px solid #e3e6f0;border-radius:.35rem;padding:1rem;margin:.75rem 0}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 (() => {
  const isDeed=@json($isDeed),maxPeople=isDeed?4:50;
@@ -95,22 +96,51 @@
  initial.forEach(addParty);document.getElementById('add-party')?.addEventListener('click',()=>addParty({people:[{}]}));
  document.querySelectorAll('.money-input').forEach(input=>{input.value=input.value?new Intl.NumberFormat('id-ID').format(input.value):'';input.addEventListener('input',()=>{const n=input.value.replace(/\D/g,'');input.value=n?new Intl.NumberFormat('id-ID').format(n):''})});
  const pbb=document.getElementById('pbb_amount');pbb.addEventListener('input',()=>{const digits=pbb.value.replace(/\D/g,'').slice(0,18);const parts=[digits.slice(0,2),digits.slice(2,4),digits.slice(4,7),digits.slice(7,10),digits.slice(10,13),digits.slice(13,17),digits.slice(17,18)].filter(Boolean);let formatted=parts.slice(0,5).join('.');if(parts.length>5)formatted+='-'+parts[5];if(parts.length>6)formatted+='.'+parts[6];pbb.value=formatted});
- document.getElementById('worksheet-form').addEventListener('submit',()=>document.querySelectorAll('.money-input').forEach(i=>i.value=i.value.replace(/\D/g,'')));
+ const worksheetForm=document.getElementById('worksheet-form');
+ const notifyInvalid=message=>Swal.fire({icon:'warning',title:'Periksa data lembar kerja',text:message});
+ const validUpload=file=>/\.(pdf|doc|docx)$/i.test(file.name)&&file.size<=10*1024*1024;
+ worksheetForm.addEventListener('submit',event=>{
+  const files=[...worksheetForm.querySelectorAll('#other-documents input[type="file"]')].filter(input=>input.files.length);
+  const invalidFile=files.find(input=>!validUpload(input.files[0]));
+  const incompleteFile=files.find(input=>!input.closest('.border').querySelector('input[name$="[label]"]').value.trim());
+  const completion=worksheetForm.querySelector('[name="completion_status"]').value==='Lengkap';
+  const partyGroups=[...root.querySelectorAll('.party-card')];
+  const people=partyGroups.flatMap(group=>[...group.querySelectorAll('.person-card')]);
+  const invalidIdentity=people.find(person=>{const value=person.querySelector('.identity-input').value;return value&&!/^\d{1,16}$/.test(value)});
+  const invalidBusinessLicense=people.find(person=>person.querySelector('.business-license-input').value.length>15);
+  const invalidArea=[...worksheetForm.querySelectorAll('.area-input')].find(input=>input.value!==''&&(!Number.isFinite(Number(input.value))||Number(input.value)<0));
+  let issue=invalidFile?`${invalidFile.files[0].name}: format harus PDF, DOC, atau DOCX dan ukuran maksimal 10 MB.`:
+   files.length>20?'Maksimal 20 berkas lainnya dalam satu kali penyimpanan.':
+   incompleteFile?'Isi nama berkas untuk setiap file yang dipilih.':
+   invalidIdentity?'NIK / nomor identitas harus berupa angka dan maksimal 16 digit.':
+   invalidBusinessLicense?'NIB / perizinan lainnya maksimal 15 karakter.':
+   invalidArea?'Luas tanah dan bangunan harus berupa angka nol atau lebih.':
+   pbb.value&&!/^\d{2}\.\d{2}\.\d{3}\.\d{3}\.\d{3}-\d{4}\.\d$/.test(pbb.value)?'Nomor PBB harus menggunakan format 00.00.000.000.000-0000.0.':null;
+  if(!issue&&completion){
+   if(isDeed&&(!worksheetForm.elements.deed_date.value||!worksheetForm.elements.deed_number.value.trim()))issue='Tanggal dan nomor akta wajib diisi sebelum status dinyatakan lengkap.';
+   else if((isDeed?partyGroups.length<2:people.length<1)||people.some(person=>!person.querySelector('[name$="[name]"]').value.trim()))issue='Lengkapi nama dan data para pihak sebelum status dinyatakan lengkap.';
+   else if(!worksheetForm.elements.certificate_details.value.trim()||!worksheetForm.elements.land_location.value.trim())issue='Data sertipikat dan letak tanah wajib diisi sebelum status dinyatakan lengkap.';
+  }
+  if(!issue&&!worksheetForm.checkValidity())issue='Periksa kembali isian yang wajib diisi atau format datanya.';
+  if(issue){event.preventDefault();notifyInvalid(issue);const target=invalidFile||incompleteFile||invalidIdentity||invalidBusinessLicense||worksheetForm.querySelector(':invalid');target?.scrollIntoView({behavior:'smooth',block:'center'});target?.focus({preventScroll:true});return}
+  document.querySelectorAll('.money-input').forEach(input=>input.value=input.value.replace(/\D/g,''));
+ });
   function openDrawer(card){activePerson=card;document.getElementById('drawer-title').textContent=`Dokumen ${card.querySelector('strong').textContent} · Pihak ${Number(card.dataset.party)+1}`;const box=document.getElementById('person-documents');if(box.dataset.owner!==`${card.dataset.party}-${card.dataset.person}`){box.innerHTML='';(JSON.parse(card.dataset.saved||'[]')).forEach(f=>box.insertAdjacentHTML('beforeend',`<a class="d-block mb-2" href="${@json(url('/ppat/lembar-kerja/berkas'))}/${f.id}" target="_blank">${esc(f.label)} · ${esc(f.original_name)}</a>`));box.dataset.owner=`${card.dataset.party}-${card.dataset.person}`;box.dataset.next=0}document.getElementById('person-drawer').classList.add('open');document.getElementById('drawer-backdrop').classList.add('open')}
  function closeDrawer(){document.getElementById('person-drawer').classList.remove('open');document.getElementById('drawer-backdrop').classList.remove('open')}
  document.getElementById('close-drawer').onclick=closeDrawer;document.getElementById('drawer-backdrop').onclick=closeDrawer;
-   document.getElementById('add-person-file').onclick=()=>{const box=document.getElementById('person-documents');if(box.querySelectorAll('.pending-person-file').length>=20){alert('Maksimal 20 file per penyimpanan. Simpan file yang sudah dipilih untuk melanjutkan unggahan.');return}const n=Number(box.dataset.next||0),row=document.createElement('div');row.className='border rounded p-3 mb-2 pending-person-file';row.innerHTML=`<div class="form-group"><label>Nama file</label><input required type="text" class="form-control"></div><div class="form-group"><label>Upload file</label><input required type="file" accept=".pdf,.doc,.docx" class="form-control-file"></div><button type="button" class="btn btn-sm btn-link text-danger">Hapus</button>`;row.querySelector('button').onclick=()=>row.remove();box.append(row);box.dataset.next=n+1;};
+   document.getElementById('add-person-file').onclick=()=>{const box=document.getElementById('person-documents');if(box.querySelectorAll('.pending-person-file').length>=20){Swal.fire({icon:'info',title:'Batas unggahan tercapai',text:'Maksimal 20 file per penyimpanan. Simpan file yang sudah dipilih untuk melanjutkan unggahan.'});return}const n=Number(box.dataset.next||0),row=document.createElement('div');row.className='border rounded p-3 mb-2 pending-person-file';row.innerHTML=`<div class="form-group"><label>Nama file</label><input required type="text" class="form-control"></div><div class="form-group"><label>Upload file</label><input required type="file" accept=".pdf,.doc,.docx" class="form-control-file"></div><button type="button" class="btn btn-sm btn-link text-danger">Hapus</button>`;row.querySelector('button').onclick=()=>row.remove();box.append(row);box.dataset.next=n+1;};
    document.getElementById('save-person-documents').onclick=async()=>{
     const box=document.getElementById('person-documents'),button=document.getElementById('save-person-documents'),rows=[...box.querySelectorAll('.pending-person-file')];
     if(!rows.length){closeDrawer();return}
-    if(rows.some(row=>!row.querySelector('input[type=text]').value.trim()||!row.querySelector('input[type=file]').files.length)){alert('Isi nama berkas dan pilih file untuk setiap dokumen.');return}
+    const invalidRow=rows.find(row=>{const file=row.querySelector('input[type=file]').files[0];return !row.querySelector('input[type=text]').value.trim()||!file||!validUpload(file)});
+    if(rows.length>20||invalidRow){notifyInvalid(rows.length>20?'Maksimal 20 file per penyimpanan.':'Isi nama, pilih file PDF/DOC/DOCX, dan pastikan ukurannya maksimal 10 MB untuk setiap dokumen.');(invalidRow||rows[20])?.scrollIntoView({behavior:'smooth',block:'center'});return}
     const body=new FormData();body.append('party_index',activePerson.dataset.party);body.append('person_index',activePerson.dataset.person);
     rows.forEach((row,index)=>{body.append(`documents[${index}][label]`,row.querySelector('input[type=text]').value);body.append(`documents[${index}][file]`,row.querySelector('input[type=file]').files[0])});
     button.disabled=true;button.textContent='Menyimpan...';
     try{const response=await fetch(@json(route('ppat.work-sheets.person-documents.store',$sheet)),{method:'POST',headers:{'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},body});const result=await response.json();if(!response.ok)throw new Error(Object.values(result.errors||{}).flat().join(' · ')||result.message||'Dokumen gagal disimpan.');
      result.files.forEach(file=>{box.insertAdjacentHTML('afterbegin',`<a class="d-block mb-2 saved-person-file" href="${esc(file.url)}" target="_blank" rel="noopener">${esc(file.label)} · ${esc(file.original_name)}</a>`);const saved=JSON.parse(activePerson.dataset.saved||'[]');saved.push(file);activePerson.dataset.saved=JSON.stringify(saved)});
      rows.forEach(row=>row.remove());activePerson.querySelector('.doc-count').textContent=`${JSON.parse(activePerson.dataset.saved).length} berkas tersimpan`;
-    }catch(error){alert(error.message)}finally{button.disabled=false;button.innerHTML='<i class="fas fa-save mr-1"></i>Simpan dokumen'}
+    }catch(error){Swal.fire({icon:'error',title:'Gagal mengunggah dokumen',text:error.message})}finally{button.disabled=false;button.innerHTML='<i class="fas fa-save mr-1"></i>Simpan dokumen'}
    };
  let otherIndex=0;document.getElementById('add-other-file').onclick=()=>{const box=document.getElementById('other-documents');if(box.children.length>=20){alert('Maksimal 20 file per penyimpanan. Simpan lembar kerja untuk melanjutkan unggahan.');return}const n=otherIndex++,row=document.createElement('div');row.className='border rounded p-3 mb-2';row.innerHTML=`<div class="form-group"><label>Nama berkas</label><input required class="form-control" name="documents[${n}][label]"></div><div class="form-group"><label>File</label><input required type="file" accept=".pdf,.doc,.docx" class="form-control-file" name="documents[${n}][file]"></div><button type="button" class="btn btn-sm btn-link text-danger">Hapus</button>`;row.querySelector('button').onclick=()=>row.remove();box.append(row)};
 })();

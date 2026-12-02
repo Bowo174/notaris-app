@@ -120,7 +120,7 @@
     <div class="modal fade worksheet-modal" id="workSheetModal" tabindex="-1" role="dialog"
         aria-labelledby="workSheetModalTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable" role="document">
-            <form id="workSheetForm" class="modal-content" enctype="multipart/form-data">
+            <form id="workSheetForm" class="modal-content" enctype="multipart/form-data" novalidate>
                 @csrf
                 @method('PATCH')
                 <div class="modal-header">
@@ -378,6 +378,26 @@
                 event.preventDefault();
                 const button = document.getElementById('saveWorkSheet');
                 const errors = document.getElementById('workSheetErrors');
+                const files = [...form.querySelectorAll('#newWorksheetFiles input[type="file"]')];
+                const badFile = files.find(input => {
+                    const file = input.files[0];
+                    return file && (!/\.(pdf|doc|docx)$/i.test(file.name) || file.size > 10 * 1024 * 1024);
+                });
+                const missingLabel = files.find(input => input.files.length &&
+                    !input.closest('.form-row').querySelector('input[name$="[label]"]').value.trim());
+                const issue = badFile ? `${badFile.files[0].name}: pastikan format PDF, DOC, atau DOCX dan ukuran maksimal 10 MB.` :
+                    missingLabel ? 'Isi nama berkas untuk setiap file yang dipilih.' :
+                    files.length > 20 ? 'Maksimal 20 berkas dalam satu kali penyimpanan.' :
+                    !form.checkValidity() ? 'Periksa kembali isian yang wajib diisi atau format datanya.' : null;
+                if (issue) {
+                    errors.textContent = issue;
+                    errors.classList.remove('d-none');
+                    Swal.fire({ icon: 'warning', title: 'Periksa data lembar kerja', text: issue });
+                    const invalid = badFile || missingLabel || form.querySelector(':invalid');
+                    invalid?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    invalid?.focus({ preventScroll: true });
+                    return;
+                }
                 button.disabled = true;
                 errors.classList.add('d-none');
                 try {

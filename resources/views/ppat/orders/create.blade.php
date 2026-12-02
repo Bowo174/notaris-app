@@ -34,7 +34,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('ppat.orders.store') }}" enctype="multipart/form-data">
+    <form id="create-order-form" method="POST" action="{{ route('ppat.orders.store') }}" enctype="multipart/form-data" novalidate>
         @csrf
         <section class="bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
             <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold" type="button"
@@ -98,7 +98,7 @@
                             maxlength="255"></div>
                     <div class="form-group col-12"><label for="client_address">Alamat</label>
                         <textarea id="client_address" name="client[address]" class="form-control"
-                            rows="3">{{ old('client.address') }}</textarea>
+                            rows="3" maxlength="5000">{{ old('client.address') }}</textarea>
                     </div>
                 </div>
             </div>
@@ -176,16 +176,16 @@
                         value="{{ old('title') }}" class="form-control" maxlength="255" required></div>
                 <div class="form-group"><label for="object_location">Informasi objek / lokasi</label>
                     <textarea id="object_location" name="object_location" class="form-control"
-                        rows="2">{{ old('object_location') }}</textarea>
+                        rows="2" maxlength="5000">{{ old('object_location') }}</textarea>
                 </div>
                 <div class="form-group"><label for="related_parties">Pihak lain yang terlibat <span
                             class="text-muted font-weight-normal">(opsional)</span></label>
                     <textarea id="related_parties" name="related_parties" class="form-control" rows="2"
-                        placeholder="Nama dan peran pihak terkait">{{ old('related_parties') }}</textarea>
+                        maxlength="5000" placeholder="Nama dan peran pihak terkait">{{ old('related_parties') }}</textarea>
                 </div>
                 <div class="form-group mb-0"><label for="internal_notes">Catatan internal</label>
                     <textarea id="internal_notes" name="internal_notes" class="form-control"
-                        rows="2">{{ old('internal_notes') }}</textarea>
+                        rows="2" maxlength="5000">{{ old('internal_notes') }}</textarea>
                 </div>
             </div>
         </section>
@@ -208,8 +208,10 @@
 @endsection
 
 @push('scripts')
+    <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         (function () {
+            const form = document.getElementById('create-order-form');
             const mode = document.getElementById('client-mode');
             const existing = document.getElementById('existing-client-fields');
             const fresh = document.getElementById('new-client-fields');
@@ -221,6 +223,7 @@
             const serviceInputs = document.querySelectorAll('#service-options input[name="services[]"]');
             const extraProcessList = document.getElementById('extra-process-list');
             let extraProcessIndex = {{ count($extraProcesses) }};
+            let submitting = false;
 
             nikInput.addEventListener('input', function () {
                 nikInput.value = nikInput.value.replace(/\D/g, '').slice(0, 16);
@@ -232,6 +235,9 @@
                 fresh.hidden = isExisting;
                 const selector = document.getElementById('client_profile_id');
                 selector.required = isExisting;
+                fresh.querySelectorAll('input, select, textarea').forEach((field) => {
+                    field.disabled = isExisting;
+                });
                 requiredFields.forEach((id) => {
                     document.getElementById(id).required = !isExisting;
                 });
@@ -355,6 +361,96 @@
                 row.querySelector('.remove-order-file').addEventListener('click', () => row.remove());
                 document.getElementById('order-files').appendChild(row);
                 fileIndex++;
+            });
+
+            form.addEventListener('submit', async function (event) {
+                event.preventDefault();
+                if (submitting) return;
+
+                const email = document.getElementById('client_email');
+                const nik = document.getElementById('client_nik');
+                const serviceSelected = [...serviceInputs].some(input => input.checked);
+                let invalidField = null;
+                let errorMessage = '';
+
+                if (mode.value === 'new' && nik.value && !/^\d{16}$/.test(nik.value)) {
+                    invalidField = nik;
+                    errorMessage = 'NIK / nomor identitas harus terdiri dari tepat 16 digit angka.';
+                } else if (mode.value === 'new' && email.value.trim() && email.value.trim() !== '-' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim())) {
+                    invalidField = email;
+                    errorMessage = 'Format email belum benar. Isi alamat email yang valid atau gunakan tanda - jika tidak ada.';
+                } else if (mode.value === 'existing' && !document.getElementById('client_profile_id').value) {
+                    invalidField = document.getElementById('client-search');
+                    errorMessage = 'Pilih client dari hasil pencarian terlebih dahulu.';
+                } else if (!serviceSelected && !hasOtherProcess.checked) {
+                    invalidField = serviceFilter;
+                    errorMessage = 'Pilih minimal satu jenis akta atau tambahkan proses lainnya.';
+                }
+
+                const extraProcessRows = extraProcessList.querySelectorAll('.extra-process-row');
+                if (!errorMessage && hasOtherProcess.checked && extraProcessRows.length > 20) {
+                    invalidField = document.getElementById('add-extra-process');
+                    errorMessage = 'Jumlah proses tambahan maksimal 20.';
+                }
+
+                const fileRows = [...document.querySelectorAll('#order-files > .row')];
+                if (!errorMessage && fileRows.length > 20) {
+                    invalidField = document.getElementById('add-order-file');
+                    errorMessage = 'Jumlah berkas pendukung maksimal 20 file.';
+                }
+
+                const allowedExtensions = ['pdf', 'doc', 'docx'];
+                for (const row of fileRows) {
+                    if (errorMessage) break;
+                    const label = row.querySelector('input[name$="[label]"]');
+                    const input = row.querySelector('input[type="file"]');
+                    const file = input?.files?.[0];
+                    if (!label?.value.trim() || !file) {
+                        invalidField = !label?.value.trim() ? label : input;
+                        errorMessage = 'Lengkapi nama berkas dan pilih file untuk setiap baris berkas.';
+                        break;
+                    }
+
+                    const extension = file.name.split('.').pop().toLowerCase();
+                    if (!allowedExtensions.includes(extension)) {
+                        invalidField = input;
+                        errorMessage = 'Berkas harus berformat PDF, DOC, atau DOCX.';
+                        break;
+                    }
+                    if (file.size > 10 * 1024 * 1024) {
+                        invalidField = input;
+                        errorMessage = `Ukuran file "${file.name}" melebihi batas 10 MB.`;
+                        break;
+                    }
+                }
+
+                if (!errorMessage && !form.checkValidity()) {
+                    invalidField = form.querySelector(':invalid');
+                    const label = invalidField?.labels?.[0]?.textContent?.trim();
+                    errorMessage = label ? `Mohon lengkapi atau periksa input: ${label}.` : (invalidField?.validationMessage || 'Mohon periksa kembali semua input.');
+                }
+
+                if (errorMessage) {
+                    if (window.Swal) {
+                        await Swal.fire({ icon: 'warning', title: 'Data belum valid', text: errorMessage, confirmButtonText: 'Periksa' });
+                    } else {
+                        window.alert(errorMessage);
+                    }
+                    if (invalidField) {
+                        const collapsedSection = invalidField.closest('.collapse:not(.show)');
+                        if (collapsedSection) $(collapsedSection).collapse('show');
+                        window.setTimeout(() => {
+                            invalidField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            invalidField.focus({ preventScroll: true });
+                        }, collapsedSection ? 250 : 0);
+                    }
+                    return;
+                }
+
+                submitting = true;
+                const submitButton = form.querySelector('button[type="submit"]');
+                if (submitButton) submitButton.disabled = true;
+                HTMLFormElement.prototype.submit.call(form);
             });
         })();
     </script>
