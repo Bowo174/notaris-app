@@ -12,5 +12,87 @@
         <div class="col-lg-6 mb-4"><section class="bg-white border rounded shadow-sm p-4 h-100"><h2 class="h5 font-weight-bold mb-3">Detail Pemesanan</h2><dl class="row mb-0"><dt class="col-sm-4">Proses</dt><dd class="col-sm-8">@forelse ($order->processes as $process)<div><span class="badge badge-light border">{{ $process->process_type }}</span> {{ $process->name_snapshot }}</div>@empty{{ $order->service_name_snapshot ?: '-' }}@endforelse</dd><dt class="col-sm-4">Judul Pemesanan</dt><dd class="col-sm-8">{{ $order->title }}</dd><dt class="col-sm-4">Objek / lokasi</dt><dd class="col-sm-8">{!! $order->object_location ? nl2br(e($order->object_location)) : '-' !!}</dd><dt class="col-sm-4">Pihak terkait</dt><dd class="col-sm-8">{!! $order->related_parties ? nl2br(e($order->related_parties)) : '-' !!}</dd><dt class="col-sm-4">Catatan internal</dt><dd class="col-sm-8">{!! $order->internal_notes ? nl2br(e($order->internal_notes)) : '-' !!}</dd></dl></section></div>
     </div>
 
-    <section class="bg-white border rounded shadow-sm"><div class="p-4 border-bottom"><h2 class="h5 font-weight-bold mb-0">Berkas Pendukung</h2></div>@forelse ($order->files as $file)@php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')<div class="d-flex flex-wrap align-items-center justify-content-between p-3 border-bottom"><div class="mr-3 mb-2 mb-sm-0"><div class="font-weight-bold">{{ $file->label }}</div><div class="small text-muted">{{ $file->original_name }} · {{ number_format($file->size / 1024, 0) }} KB</div></div><a class="btn btn-sm btn-outline-primary" href="{{ route('ppat.orders.files.preview', $file) }}" target="_blank" rel="noopener"><i class="fas {{ $isPdf ? 'fa-file-pdf' : 'fa-file-word' }} mr-1"></i>{{ $isPdf ? 'Lihat PDF' : 'Unduh Word' }}</a></div>@empty<p class="text-muted p-4 mb-0">Belum ada berkas pendukung.</p>@endforelse</section>
+    <section class="bg-white border rounded shadow-sm"><div class="p-4 border-bottom"><h2 class="h5 font-weight-bold mb-0">Berkas Pendukung</h2></div>
+        @forelse ($order->files as $file)
+            @php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
+            <div class="d-flex flex-wrap align-items-center justify-content-between p-3 border-bottom" data-order-file-id="{{ $file->id }}">
+                <div class="mr-3 mb-2 mb-sm-0"><div class="font-weight-bold order-file-label">{{ $file->label }}</div><div class="small text-muted"><span class="order-file-original">{{ $file->original_name }}</span> · {{ number_format($file->size / 1024, 0) }} KB</div></div>
+                <div class="d-flex align-items-center"><button type="button" class="btn btn-sm btn-outline-primary mr-2 js-rename-order-file" title="Ubah nama berkas" aria-label="Ubah nama berkas"><i class="fas fa-pen" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger mr-2 js-delete-order-file" title="Hapus berkas" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button><a class="btn btn-sm btn-outline-primary" href="{{ route('ppat.orders.files.preview', $file) }}" target="_blank" rel="noopener"><i class="fas {{ $isPdf ? 'fa-file-pdf' : 'fa-file-word' }} mr-1"></i>{{ $isPdf ? 'Lihat PDF' : 'Unduh Word' }}</a></div>
+            </div>
+        @empty<p class="text-muted p-4 mb-0">Belum ada berkas pendukung.</p>@endforelse
+    </section>
 @endsection
+
+@push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        document.addEventListener('click', async event => {
+            const rename = event.target.closest('.js-rename-order-file');
+            const remove = event.target.closest('.js-delete-order-file');
+            if (!rename && !remove) return;
+
+            const button = rename || remove;
+            const row = button.closest('[data-order-file-id]');
+            const label = row.querySelector('.order-file-label');
+            const url = `${@json(url('/ppat/berkas-pemesanan'))}/${row.dataset.orderFileId}`;
+
+            if (rename) {
+                const result = await Swal.fire({
+                    title: 'Ubah nama berkas',
+                    html: '<label for="rename-file-label">Nama/keterangan berkas</label><input id="rename-file-label" class="swal2-input" maxlength="255"><label for="rename-file-original">Nama file saat diunduh</label><input id="rename-file-original" class="swal2-input" maxlength="255">',
+                    footer: 'Ekstensi file harus tetap sama (contoh: .pdf).',
+                    showCancelButton: true, confirmButtonText: 'Simpan', cancelButtonText: 'Batal',
+                    didOpen: popup => {
+                        popup.querySelector('#rename-file-label').value = label.textContent;
+                        popup.querySelector('#rename-file-original').value = row.querySelector('.order-file-original').textContent;
+                    },
+                    preConfirm: () => {
+                        const nextLabel = Swal.getPopup().querySelector('#rename-file-label').value.trim();
+                        const nextName = Swal.getPopup().querySelector('#rename-file-original').value.trim();
+                        if (!nextLabel || !nextName) return Swal.showValidationMessage('Kedua nama wajib diisi.');
+                        return { label: nextLabel, original_name: nextName };
+                    },
+                });
+                if (!result.isConfirmed) return;
+                button.disabled = true;
+                try {
+                    const response = await fetch(url, {
+                        method: 'PATCH',
+                        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                        body: JSON.stringify(result.value),
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(Object.values(data.errors || {}).flat().join(' · ') || data.message || 'Nama berkas gagal diperbarui.');
+                    label.textContent = data.label;
+                    row.querySelector('.order-file-original').textContent = data.original_name;
+                    Swal.fire({ icon: 'success', title: 'Tersimpan', text: data.message, timer: 1500, showConfirmButton: false });
+                } catch (error) {
+                    Swal.fire({ icon: 'error', title: 'Gagal mengubah nama', text: error.message });
+                } finally {
+                    button.disabled = false;
+                }
+                return;
+            }
+
+            const confirmation = await Swal.fire({
+                icon: 'warning', title: 'Hapus berkas?', text: `Berkas "${label.textContent}" akan dihapus permanen.`,
+                showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', confirmButtonColor: '#c0392b',
+            });
+            if (!confirmation.isConfirmed) return;
+            button.disabled = true;
+            try {
+                const response = await fetch(url, {
+                    method: 'DELETE',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.message || 'Berkas gagal dihapus.');
+                row.remove();
+                Swal.fire({ icon: 'success', title: 'Terhapus', text: data.message, timer: 1500, showConfirmButton: false });
+            } catch (error) {
+                Swal.fire({ icon: 'error', title: 'Gagal menghapus', text: error.message });
+                button.disabled = false;
+            }
+        });
+    </script>
+@endpush

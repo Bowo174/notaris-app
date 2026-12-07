@@ -47,6 +47,8 @@ Route::middleware(['auth', 'role:PPAT'])->prefix('ppat')->name('ppat.')->group(f
     Route::patch('/lembar-kerja/{workSheet}', [PpatWorkSheetController::class, 'update'])->name('work-sheets.update');
     Route::post('/lembar-kerja/{workSheet}/dokumen-pihak', [PpatWorkSheetController::class, 'storePersonDocuments'])->name('work-sheets.person-documents.store');
     Route::get('/lembar-kerja/berkas/{workSheetFile}', [PpatWorkSheetController::class, 'previewFile'])->name('work-sheets.files.preview');
+    Route::patch('/lembar-kerja/berkas/{workSheetFile}', [PpatWorkSheetController::class, 'updateFile'])->name('work-sheets.files.update');
+    Route::delete('/lembar-kerja/berkas/{workSheetFile}', [PpatWorkSheetController::class, 'destroyFile'])->name('work-sheets.files.destroy');
     Route::get('/pemesanan/tambah', [PpatOrderController::class, 'create'])->name('orders.create');
     Route::get('/pemesanan/cari-client', [PpatOrderController::class, 'searchClients'])->name('orders.clients.search');
     Route::post('/pemesanan', [PpatOrderController::class, 'store'])->name('orders.store');
@@ -56,6 +58,8 @@ Route::middleware(['auth', 'role:PPAT'])->prefix('ppat')->name('ppat.')->group(f
     Route::get('/pemesanan/{order}/tanda-terima', [PpatOrderController::class, 'downloadReceipt'])->name('orders.receipt');
     Route::get('/pemesanan/{order}', [PpatOrderController::class, 'show'])->name('orders.show');
     Route::get('/berkas-pemesanan/{orderFile}', [PpatOrderController::class, 'previewFile'])->name('orders.files.preview');
+    Route::patch('/berkas-pemesanan/{orderFile}', [PpatOrderController::class, 'updateFile'])->name('orders.files.update');
+    Route::delete('/berkas-pemesanan/{orderFile}', [PpatOrderController::class, 'destroyFile'])->name('orders.files.destroy');
     Route::get('/layanan/{service}', [RoleWorkspaceController::class, 'service'])->name('services.show');
     Route::get('/data-client', [RoleWorkspaceController::class, 'clients'])->name('clients.index');
     Route::get('/data-client/{client}', [RoleWorkspaceController::class, 'client'])->name('clients.show');

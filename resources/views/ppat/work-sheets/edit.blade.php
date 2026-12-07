@@ -54,7 +54,7 @@
         </details>
     </div></section>
     <section class="card shadow-sm mb-4"><div class="card-body"><h2 class="h5 font-weight-bold">Berkas lainnya</h2>
-        @foreach($sheet->files->where('category', 'other') as $file)<a class="d-block mb-2" target="_blank" rel="noopener" href="{{ route('ppat.work-sheets.files.preview', $file) }}">{{ $file->label }} · {{ $file->original_name }}</a>@endforeach
+        <div id="existing-other-files" class="mb-3"></div>
         <div id="other-documents"></div><button type="button" class="btn btn-sm btn-outline-primary" id="add-other-file">+ Tambah berkas lainnya</button>
         <small class="d-block text-muted mt-2">PDF, DOC, atau DOCX; maksimal 10 MB per file dan 20 file per penyimpanan. Simpan untuk melanjutkan unggahan berikutnya.</small>
     </div></section>
@@ -83,6 +83,42 @@
  const initial=isDeed?rawInitial:[{people:rawInitial.flatMap(group=>legacy(group))}];
  let partyCount=0,docCount=0,activePerson=null;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+ const fileUrl=id=>`${@json(url('/ppat/lembar-kerja/berkas'))}/${encodeURIComponent(id)}`;
+ function addManagedFile(container,file,prepend=false){
+  const item=document.createElement('div');item.className='border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between';item.dataset.fileId=file.id;
+  const info=document.createElement('a');info.className='mr-3';info.href=fileUrl(file.id);info.target='_blank';info.rel='noopener';
+  const label=document.createElement('strong');label.className='d-block managed-file-label';label.textContent=file.label||'';
+  const original=document.createElement('small');original.className='text-muted d-block managed-file-original';original.textContent=file.original_name||'';info.append(label,original);
+  const actions=document.createElement('span');actions.className='btn-group btn-group-sm';
+  const rename=document.createElement('button');rename.type='button';rename.className='btn btn-outline-primary js-rename-sheet-file';rename.title='Ubah nama berkas';rename.setAttribute('aria-label','Ubah nama berkas');rename.innerHTML='<i class="fas fa-pen" aria-hidden="true"></i>';
+  const remove=document.createElement('button');remove.type='button';remove.className='btn btn-outline-danger js-delete-sheet-file';remove.title='Hapus berkas';remove.setAttribute('aria-label','Hapus berkas');remove.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';
+  actions.append(rename,remove);item.append(info,actions);prepend?container.prepend(item):container.append(item);return item;
+ }
+ function updatePartyFileCache(fileId,label,originalName,remove=false){
+  root.querySelectorAll('.person-card').forEach(card=>{
+   const docs=JSON.parse(card.dataset.saved||'[]');const updated=remove?docs.filter(file=>String(file.id)!==String(fileId)):docs.map(file=>String(file.id)===String(fileId)?{...file,label,original_name:originalName}:file);
+   if(updated.length!==docs.length||docs.some(file=>String(file.id)===String(fileId))){card.dataset.saved=JSON.stringify(updated);card.querySelector('.doc-count').textContent=`${updated.length} berkas tersimpan`}
+  });
+ }
+ const existingOtherFiles=document.getElementById('existing-other-files');
+ existingFiles.filter(file=>file.category==='other').forEach(file=>addManagedFile(existingOtherFiles,file));
+ document.addEventListener('click',async event=>{
+  const renameButton=event.target.closest('.js-rename-sheet-file');
+  const deleteButton=event.target.closest('.js-delete-sheet-file');
+  if(!renameButton&&!deleteButton)return;
+  const button=renameButton||deleteButton,item=button.closest('[data-file-id]'),fileId=item.dataset.fileId;
+  if(renameButton){
+   const result=await Swal.fire({title:'Ubah nama berkas',html:'<label for="rename-file-label">Nama/keterangan berkas</label><input id="rename-file-label" class="swal2-input" maxlength="255"><label for="rename-file-original">Nama file saat diunduh</label><input id="rename-file-original" class="swal2-input" maxlength="255">',footer:'Ekstensi file harus tetap sama (contoh: .pdf).',showCancelButton:true,confirmButtonText:'Simpan',cancelButtonText:'Batal',didOpen:popup=>{popup.querySelector('#rename-file-label').value=item.querySelector('.managed-file-label').textContent;popup.querySelector('#rename-file-original').value=item.querySelector('.managed-file-original').textContent},preConfirm:()=>{const label=Swal.getPopup().querySelector('#rename-file-label').value.trim(),original_name=Swal.getPopup().querySelector('#rename-file-original').value.trim();if(!label||!original_name)return Swal.showValidationMessage('Kedua nama wajib diisi.');return{label,original_name}}});
+   if(!result.isConfirmed)return;
+   button.disabled=true;
+   try{const response=await fetch(fileUrl(fileId),{method:'PATCH',headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},body:JSON.stringify(result.value)});const data=await response.json();if(!response.ok)throw new Error(Object.values(data.errors||{}).flat().join(' · ')||data.message||'Nama berkas gagal diperbarui.');item.querySelector('.managed-file-label').textContent=data.label;item.querySelector('.managed-file-original').textContent=data.original_name;updatePartyFileCache(fileId,data.label,data.original_name);Swal.fire({icon:'success',title:'Tersimpan',text:data.message,timer:1500,showConfirmButton:false})}catch(error){Swal.fire({icon:'error',title:'Gagal mengubah nama',text:error.message})}finally{button.disabled=false}
+   return;
+  }
+  const confirmation=await Swal.fire({icon:'warning',title:'Hapus berkas?',text:`Berkas "${item.querySelector('.managed-file-label').textContent}" akan dihapus permanen.`,showCancelButton:true,confirmButtonText:'Ya, hapus',cancelButtonText:'Batal',confirmButtonColor:'#c0392b'});
+  if(!confirmation.isConfirmed)return;
+  button.disabled=true;
+  try{const response=await fetch(fileUrl(fileId),{method:'DELETE',headers:{'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content}});const data=await response.json();if(!response.ok)throw new Error(data.message||'Berkas gagal dihapus.');item.remove();updatePartyFileCache(fileId,'','',true);Swal.fire({icon:'success',title:'Terhapus',text:data.message,timer:1500,showConfirmButton:false})}catch(error){Swal.fire({icon:'error',title:'Gagal menghapus',text:error.message});button.disabled=false}
+ });
  function addPerson(container, partyIndex, data={}) {if(container.querySelectorAll('.person-card').length>=maxPeople)return;const i=container.querySelectorAll('.person-card').length, card=document.createElement('div');card.className='person-card';
  card.innerHTML=`<div class="d-flex justify-content-between"><strong>Orang ${i+1}</strong><button type="button" class="btn btn-sm btn-link text-danger remove-person">Hapus</button></div><div class="form-row mt-2">
  <div class="form-group col-md-4"><label>Jenis</label><select class="form-control" name="parties[${partyIndex}][people][${i}][type]"><option value="">Pilih jenis</option><option value="perorangan">Perorangan</option><option value="badan_usaha">Badan usaha / badan hukum</option><option value="lembaga_non_ahu">Lembaga / badan non AHU</option></select></div>
@@ -125,7 +161,7 @@
   if(issue){event.preventDefault();notifyInvalid(issue);const target=invalidFile||incompleteFile||invalidIdentity||invalidBusinessLicense||worksheetForm.querySelector(':invalid');target?.scrollIntoView({behavior:'smooth',block:'center'});target?.focus({preventScroll:true});return}
   document.querySelectorAll('.money-input').forEach(input=>input.value=input.value.replace(/\D/g,''));
  });
-  function openDrawer(card){activePerson=card;document.getElementById('drawer-title').textContent=`Dokumen ${card.querySelector('strong').textContent} · Pihak ${Number(card.dataset.party)+1}`;const box=document.getElementById('person-documents');if(box.dataset.owner!==`${card.dataset.party}-${card.dataset.person}`){box.innerHTML='';(JSON.parse(card.dataset.saved||'[]')).forEach(f=>box.insertAdjacentHTML('beforeend',`<a class="d-block mb-2" href="${@json(url('/ppat/lembar-kerja/berkas'))}/${f.id}" target="_blank">${esc(f.label)} · ${esc(f.original_name)}</a>`));box.dataset.owner=`${card.dataset.party}-${card.dataset.person}`;box.dataset.next=0}document.getElementById('person-drawer').classList.add('open');document.getElementById('drawer-backdrop').classList.add('open')}
+ function openDrawer(card){activePerson=card;document.getElementById('drawer-title').textContent=`Dokumen ${card.querySelector('strong').textContent} · Pihak ${Number(card.dataset.party)+1}`;const box=document.getElementById('person-documents');if(box.dataset.owner!==`${card.dataset.party}-${card.dataset.person}`){box.innerHTML='';JSON.parse(card.dataset.saved||'[]').forEach(file=>addManagedFile(box,file));box.dataset.owner=`${card.dataset.party}-${card.dataset.person}`;box.dataset.next=0}document.getElementById('person-drawer').classList.add('open');document.getElementById('drawer-backdrop').classList.add('open')}
  function closeDrawer(){document.getElementById('person-drawer').classList.remove('open');document.getElementById('drawer-backdrop').classList.remove('open')}
  document.getElementById('close-drawer').onclick=closeDrawer;document.getElementById('drawer-backdrop').onclick=closeDrawer;
    document.getElementById('add-person-file').onclick=()=>{const box=document.getElementById('person-documents');if(box.querySelectorAll('.pending-person-file').length>=20){Swal.fire({icon:'info',title:'Batas unggahan tercapai',text:'Maksimal 20 file per penyimpanan. Simpan file yang sudah dipilih untuk melanjutkan unggahan.'});return}const n=Number(box.dataset.next||0),row=document.createElement('div');row.className='border rounded p-3 mb-2 pending-person-file';row.innerHTML=`<div class="form-group"><label>Nama file</label><input required type="text" class="form-control"></div><div class="form-group"><label>Upload file</label><input required type="file" accept=".pdf,.doc,.docx" class="form-control-file"></div><button type="button" class="btn btn-sm btn-link text-danger">Hapus</button>`;row.querySelector('button').onclick=()=>row.remove();box.append(row);box.dataset.next=n+1;};
@@ -138,7 +174,7 @@
     rows.forEach((row,index)=>{body.append(`documents[${index}][label]`,row.querySelector('input[type=text]').value);body.append(`documents[${index}][file]`,row.querySelector('input[type=file]').files[0])});
     button.disabled=true;button.textContent='Menyimpan...';
     try{const response=await fetch(@json(route('ppat.work-sheets.person-documents.store',$sheet)),{method:'POST',headers:{'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content},body});const result=await response.json();if(!response.ok)throw new Error(Object.values(result.errors||{}).flat().join(' · ')||result.message||'Dokumen gagal disimpan.');
-     result.files.forEach(file=>{box.insertAdjacentHTML('afterbegin',`<a class="d-block mb-2 saved-person-file" href="${esc(file.url)}" target="_blank" rel="noopener">${esc(file.label)} · ${esc(file.original_name)}</a>`);const saved=JSON.parse(activePerson.dataset.saved||'[]');saved.push(file);activePerson.dataset.saved=JSON.stringify(saved)});
+     result.files.forEach(file=>{addManagedFile(box,file,true);const saved=JSON.parse(activePerson.dataset.saved||'[]');saved.push(file);activePerson.dataset.saved=JSON.stringify(saved)});
      rows.forEach(row=>row.remove());activePerson.querySelector('.doc-count').textContent=`${JSON.parse(activePerson.dataset.saved).length} berkas tersimpan`;
     }catch(error){Swal.fire({icon:'error',title:'Gagal mengunggah dokumen',text:error.message})}finally{button.disabled=false;button.innerHTML='<i class="fas fa-save mr-1"></i>Simpan dokumen'}
    };

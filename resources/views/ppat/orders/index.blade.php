@@ -168,8 +168,75 @@
                 const serviceIds = (row.service_ids || []).map(String);
                 form.querySelectorAll('.edit-order-service').forEach(input => { input.checked = serviceIds.includes(input.value); });
                 const files = row.order_files || [];
-                $('#editExistingFiles').html(files.map(file => `<a class="list-group-item list-group-item-action" href="${@json(url('/ppat/berkas-pemesanan'))}/${file.id}" target="_blank" rel="noopener"><strong>${escaped(file.label)}</strong><span class="small text-muted d-block">${escaped(file.original_name)}</span></a>`).join('') || '<div class="small text-muted">Belum ada berkas.</div>');
+                $('#editExistingFiles').html(files.map(file => `<div class="list-group-item d-flex flex-wrap align-items-center justify-content-between" data-file-id="${Number(file.id)}"><a class="mr-3" href="${@json(url('/ppat/berkas-pemesanan'))}/${Number(file.id)}" target="_blank" rel="noopener"><strong class="existing-file-label">${escaped(file.label)}</strong><span class="small text-muted d-block existing-file-original">${escaped(file.original_name)}</span></a><span class="order-actions"><button type="button" class="btn btn-sm btn-outline-primary js-rename-order-file" title="Ubah nama berkas" aria-label="Ubah nama berkas"><i class="fas fa-pen" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger js-delete-order-file" title="Hapus berkas" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button></span></div>`).join('') || '<div class="small text-muted">Belum ada berkas.</div>');
                 modal.modal('show');
+            });
+
+            $('#editExistingFiles').on('click', '.js-rename-order-file', async function () {
+                const item = this.closest('[data-file-id]');
+                const label = item.querySelector('.existing-file-label');
+                const result = await Swal.fire({
+                    title: 'Ubah nama berkas',
+                    html: '<label for="rename-file-label">Nama/keterangan berkas</label><input id="rename-file-label" class="swal2-input" maxlength="255"><label for="rename-file-original">Nama file saat diunduh</label><input id="rename-file-original" class="swal2-input" maxlength="255">',
+                    footer: 'Ekstensi file harus tetap sama (contoh: .pdf).',
+                    showCancelButton: true,
+                    confirmButtonText: 'Simpan',
+                    cancelButtonText: 'Batal',
+                    didOpen: popup => {
+                        popup.querySelector('#rename-file-label').value = label.textContent;
+                        popup.querySelector('#rename-file-original').value = item.querySelector('.existing-file-original').textContent;
+                    },
+                    preConfirm: () => {
+                        const nextLabel = Swal.getPopup().querySelector('#rename-file-label').value.trim();
+                        const nextName = Swal.getPopup().querySelector('#rename-file-original').value.trim();
+                        if (!nextLabel || !nextName) return Swal.showValidationMessage('Kedua nama wajib diisi.');
+                        return { label: nextLabel, original_name: nextName };
+                    },
+                });
+                if (!result.isConfirmed) return;
+                this.disabled = true;
+                try {
+                    const response = await fetch(`${@json(url('/ppat/berkas-pemesanan'))}/${item.dataset.fileId}`, {
+                        method: 'PATCH',
+                        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                        body: JSON.stringify(result.value),
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(Object.values(data.errors || {}).flat().join(' · ') || data.message || 'Nama berkas gagal diperbarui.');
+                    label.textContent = data.label;
+                    item.querySelector('.existing-file-original').textContent = data.original_name;
+                    Swal.fire({ icon: 'success', title: 'Tersimpan', text: data.message, timer: 1500, showConfirmButton: false });
+                } catch (error) {
+                    Swal.fire({ icon: 'error', title: 'Gagal mengubah nama', text: error.message });
+                } finally {
+                    this.disabled = false;
+                }
+            });
+
+            $('#editExistingFiles').on('click', '.js-delete-order-file', async function () {
+                const button = this;
+                const item = button.closest('[data-file-id]');
+                const confirmation = await Swal.fire({
+                    icon: 'warning', title: 'Hapus berkas?',
+                    text: `Berkas "${item.querySelector('.existing-file-label').textContent}" akan dihapus permanen.`,
+                    showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', confirmButtonColor: '#c0392b',
+                });
+                if (!confirmation.isConfirmed) return;
+                button.disabled = true;
+                try {
+                    const response = await fetch(`${@json(url('/ppat/berkas-pemesanan'))}/${item.dataset.fileId}`, {
+                        method: 'DELETE',
+                        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.message || 'Berkas gagal dihapus.');
+                    item.remove();
+                    table.ajax.reload(null, false);
+                    Swal.fire({ icon: 'success', title: 'Terhapus', text: data.message, timer: 1500, showConfirmButton: false });
+                } catch (error) {
+                    Swal.fire({ icon: 'error', title: 'Gagal menghapus', text: error.message });
+                    button.disabled = false;
+                }
             });
 
             $('#orders-table').on('click', '.js-delete-order', async function () {

@@ -312,6 +312,44 @@ class PpatOrderController extends Controller
         ], $isPdf ? 'inline' : 'attachment');
     }
 
+    public function updateFile(Request $request, OrderFile $orderFile): JsonResponse
+    {
+        $orderFile->load('order.service');
+        abort_unless($orderFile->order && $this->isPpatOrder($orderFile->order), 404);
+
+        $validated = $request->validate([
+            'label' => ['required', 'string', 'max:255'],
+            'original_name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) {
+                if (strpbrk($value, '/\\:*?"<>|') !== false) {
+                    $fail('Nama file tidak boleh berisi karakter pemisah path atau karakter khusus.');
+                }
+            }],
+        ]);
+
+        if (strtolower(pathinfo($validated['original_name'], PATHINFO_EXTENSION)) !== strtolower(pathinfo($orderFile->original_name, PATHINFO_EXTENSION))) {
+            throw ValidationException::withMessages(['original_name' => 'Ekstensi file harus tetap sama dengan file yang diunggah.']);
+        }
+
+        $orderFile->update([
+            'label' => trim($validated['label']),
+            'original_name' => trim($validated['original_name']),
+        ]);
+
+        return response()->json(['message' => 'Nama berkas berhasil diperbarui.', 'label' => $orderFile->label, 'original_name' => $orderFile->original_name]);
+    }
+
+    public function destroyFile(OrderFile $orderFile): JsonResponse
+    {
+        $orderFile->load('order.service');
+        abort_unless($orderFile->order && $this->isPpatOrder($orderFile->order), 404);
+
+        $path = $orderFile->path;
+        $orderFile->delete();
+        Storage::disk('local')->delete($path);
+
+        return response()->json(['message' => 'Berkas pemesanan berhasil dihapus.']);
+    }
+
     private function context(): array
     {
         return [

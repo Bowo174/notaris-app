@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -498,6 +499,44 @@ class PpatWorkSheetController extends Controller
             'Content-Type' => $workSheetFile->mime_type ?: 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',
         ], $isPdf ? 'inline' : 'attachment');
+    }
+
+    public function updateFile(Request $request, WorkSheetFile $workSheetFile): JsonResponse
+    {
+        $workSheetFile->load('workSheet.order.service');
+        abort_unless($workSheetFile->workSheet && $this->isPpatSheet($workSheetFile->workSheet), 404);
+
+        $validated = $request->validate([
+            'label' => ['required', 'string', 'max:255'],
+            'original_name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) {
+                if (strpbrk($value, '/\\:*?"<>|') !== false) {
+                    $fail('Nama file tidak boleh berisi karakter pemisah path atau karakter khusus.');
+                }
+            }],
+        ]);
+
+        if (strtolower(pathinfo($validated['original_name'], PATHINFO_EXTENSION)) !== strtolower(pathinfo($workSheetFile->original_name, PATHINFO_EXTENSION))) {
+            throw ValidationException::withMessages(['original_name' => 'Ekstensi file harus tetap sama dengan file yang diunggah.']);
+        }
+
+        $workSheetFile->update([
+            'label' => trim($validated['label']),
+            'original_name' => trim($validated['original_name']),
+        ]);
+
+        return response()->json(['message' => 'Nama berkas berhasil diperbarui.', 'label' => $workSheetFile->label, 'original_name' => $workSheetFile->original_name]);
+    }
+
+    public function destroyFile(WorkSheetFile $workSheetFile): JsonResponse
+    {
+        $workSheetFile->load('workSheet.order.service');
+        abort_unless($workSheetFile->workSheet && $this->isPpatSheet($workSheetFile->workSheet), 404);
+
+        $path = $workSheetFile->path;
+        $workSheetFile->delete();
+        Storage::disk('local')->delete($path);
+
+        return response()->json(['message' => 'Berkas lembar kerja berhasil dihapus.']);
     }
 
     private function cleanPartyGroup(array $party, ?array $existing = null): ?array
