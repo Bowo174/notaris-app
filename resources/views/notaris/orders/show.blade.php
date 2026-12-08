@@ -23,7 +23,7 @@
                             <div class="form-group mb-2"><label for="file-name-{{ $file->id }}" class="small mb-1">Nama file</label><input id="file-name-{{ $file->id }}" name="original_name" class="form-control form-control-sm" value="{{ $file->original_name }}" required maxlength="255"><small class="form-text text-muted">Ekstensi harus tetap {{ pathinfo($file->original_name, PATHINFO_EXTENSION) }}.</small></div>
                             <div class="d-flex justify-content-between align-items-center"><small class="text-muted">{{ number_format($file->size / 1024, 0) }} KB</small><div><a class="btn btn-sm btn-outline-secondary" href="{{ route('notaris.orders.files.preview', $file) }}" target="_blank" rel="noopener">Buka</a><button class="btn btn-sm btn-outline-primary" type="submit" title="Simpan nama berkas" aria-label="Simpan nama berkas"><i class="fas fa-save" aria-hidden="true"></i></button></div></div>
                         </form>
-                        <form method="POST" action="{{ route('notaris.orders.files.destroy', $file) }}" onsubmit="return confirm('Hapus berkas {{ addslashes($file->label) }}?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger" type="submit"><i class="fas fa-trash mr-1" aria-hidden="true"></i>Hapus berkas</button></form>
+                        <form method="POST" action="{{ route('notaris.orders.files.destroy', $file) }}" class="js-delete-notaris-file" data-file-label="{{ $file->label }}">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger" type="submit"><i class="fas fa-trash mr-1" aria-hidden="true"></i>Hapus berkas</button></form>
                     </div>
                 @empty<p class="text-muted mb-3">Belum ada berkas.</p>@endforelse
                 <form method="POST" action="{{ route('notaris.orders.update', $order) }}" enctype="multipart/form-data" class="pt-3">
@@ -37,3 +37,28 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        document.querySelectorAll('.js-delete-notaris-file').forEach(form => {
+            form.addEventListener('submit', async event => {
+                if (form.dataset.confirmed === 'true') return;
+                event.preventDefault();
+                const result = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Hapus berkas?',
+                    text: `Berkas "${form.dataset.fileLabel}" akan dihapus permanen.`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#c0392b',
+                });
+                if (result.isConfirmed) {
+                    form.dataset.confirmed = 'true';
+                    form.requestSubmit();
+                }
+            });
+        });
+    </script>
+@endpush

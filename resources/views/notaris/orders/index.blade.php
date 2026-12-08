@@ -36,7 +36,7 @@
                             <td class="text-nowrap">
                                 <a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.show', $order) }}" aria-label="Lihat pemesanan" title="Lihat"><i class="fas fa-eye" aria-hidden="true"></i></a>
                                 <a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.edit', $order) }}" aria-label="Edit pemesanan" title="Edit"><i class="fas fa-pen" aria-hidden="true"></i></a>
-                                <form method="POST" action="{{ route('notaris.orders.destroy', $order) }}" class="d-inline" onsubmit="return confirm('Hapus pemesanan {{ addslashes($order->order_code) }}? Data berkas pendukungnya juga akan dihapus.')">
+                                <form method="POST" action="{{ route('notaris.orders.destroy', $order) }}" class="d-inline js-delete-notaris-order" data-order-code="{{ $order->order_code }}">
                                     @csrf @method('DELETE')
                                     <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="Hapus pemesanan" title="Hapus"><i class="fas fa-trash" aria-hidden="true"></i></button>
                                 </form>
@@ -51,3 +51,30 @@
         <div class="mt-3">{{ $orders->links() }}</div>
     </section>
 @endsection
+
+@push('scripts')
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script>
+        document.querySelectorAll('.js-delete-notaris-order').forEach(form => {
+            form.addEventListener('submit', async event => {
+                if (form.dataset.confirmed === 'true') return;
+                event.preventDefault();
+
+                const result = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Hapus pemesanan?',
+                    text: `Pemesanan ${form.dataset.orderCode} beserta berkas pendukungnya akan dihapus.`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#c0392b',
+                });
+
+                if (result.isConfirmed) {
+                    form.dataset.confirmed = 'true';
+                    form.requestSubmit();
+                }
+            });
+        });
+    </script>
+@endpush
