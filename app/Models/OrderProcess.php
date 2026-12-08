@@ -49,4 +49,9 @@ class OrderProcess extends Model
     {
         return $this->hasOne(Invoice::class);
     }
+
+    public function notarisDeed(): HasOne
+    {
+        return $this->hasOne(NotarisDeed::class);
+    }
 }

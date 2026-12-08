@@ -8,6 +8,9 @@ use App\Http\Controllers\PpatOrderController;
 use App\Http\Controllers\PpatInvoiceController;
 use App\Http\Controllers\PpatWorkSheetController;
 use App\Http\Controllers\NotarisOrderController;
+use App\Http\Controllers\NotarisInvoiceController;
+use App\Http\Controllers\NotarisWorkSheetController;
+use App\Http\Controllers\NotarisReportController;
 use App\Http\Controllers\RoleWorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -30,6 +33,17 @@ Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')
     Route::patch('/pemesanan/{order}', [NotarisOrderController::class, 'update'])->name('orders.update');
     Route::delete('/pemesanan/{order}', [NotarisOrderController::class, 'destroy'])->name('orders.destroy');
     Route::get('/pemesanan/{order}', [NotarisOrderController::class, 'show'])->name('orders.show');
+    Route::get('/invoice', [NotarisInvoiceController::class, 'index'])->name('invoices.index');
+    Route::get('/invoice/tambah', [NotarisInvoiceController::class, 'create'])->name('invoices.create');
+    Route::post('/invoice', [NotarisInvoiceController::class, 'store'])->name('invoices.store');
+    Route::get('/invoice/{invoice}/edit', [NotarisInvoiceController::class, 'edit'])->name('invoices.edit');
+    Route::patch('/invoice/{invoice}', [NotarisInvoiceController::class, 'update'])->name('invoices.update');
+    Route::post('/invoice/{invoice}/payments', [NotarisInvoiceController::class, 'addPayment'])->name('invoices.payments.store');
+    Route::get('/lembar-kerja', [NotarisWorkSheetController::class, 'index'])->name('work-sheets.index');
+    Route::get('/lembar-kerja/{process}/edit', [NotarisWorkSheetController::class, 'edit'])->name('work-sheets.edit');
+    Route::patch('/lembar-kerja/{process}', [NotarisWorkSheetController::class, 'update'])->name('work-sheets.update');
+    Route::get('/laporan-bulanan', [NotarisReportController::class, 'index'])->name('reports.monthly');
+    Route::get('/laporan-bulanan/unduh', [NotarisReportController::class, 'download'])->name('reports.monthly.download');
     Route::patch('/pemesanan/{order}/status', [NotarisOrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::get('/berkas-pemesanan/{orderFile}', [NotarisOrderController::class, 'previewFile'])->name('orders.files.preview');
     Route::patch('/berkas-pemesanan/{orderFile}', [NotarisOrderController::class, 'updateFile'])->name('orders.files.update');

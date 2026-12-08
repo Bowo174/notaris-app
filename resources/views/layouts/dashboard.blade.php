@@ -68,6 +68,15 @@
                 <li class="nav-item {{ request()->routeIs('notaris.orders.*') ? 'active' : '' }}">
                     <a class="nav-link" href="{{ route('notaris.orders.index') }}"><i class="fas fa-fw fa-clipboard-list"></i><span>Pemesanan</span></a>
                 </li>
+                <li class="nav-item {{ request()->routeIs('notaris.invoices.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('notaris.invoices.index') }}"><i class="fas fa-fw fa-file-invoice-dollar"></i><span>Invoice</span></a>
+                </li>
+                <li class="nav-item {{ request()->routeIs('notaris.work-sheets.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('notaris.work-sheets.index') }}"><i class="fas fa-fw fa-book"></i><span>Buku Akta</span></a>
+                </li>
+                <li class="nav-item {{ request()->routeIs('notaris.reports.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('notaris.reports.monthly') }}"><i class="fas fa-fw fa-chart-bar"></i><span>Laporan Bulanan</span></a>
+                </li>
                 <li class="nav-item {{ request()->routeIs($workspaceRoute . '.services.*') ? 'active' : '' }}">
                     <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#workspaceServices" aria-expanded="{{ request()->routeIs($workspaceRoute . '.services.*') ? 'true' : 'false' }}" aria-controls="workspaceServices">
                         <i class="fas fa-fw fa-concierge-bell"></i><span>Layanan</span>
@@ -77,7 +86,7 @@
                             {{-- <h6 class="collapse-header">{{ $role }}</h6> --}}
                             <h6 class="collapse-header">Akta</h6>
                             <a class="collapse-item" href="{{ route($dashboardRoute) }}">Ringkasan</a>
-                            @foreach ($accessibleServices as $menuService)
+                            @foreach (($accessibleServices ?? collect()) as $menuService)
                                 <a class="collapse-item {{ request()->route('service')?->id === $menuService->id ? 'active' : '' }}" href="{{ route($workspaceRoute . '.services.show', $menuService) }}">
                                     {{ $menuService->name }}
                                 </a>
