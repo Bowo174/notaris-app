@@ -19,7 +19,7 @@
                         <tr>
                             <td>{{ $orders->firstItem() + $loop->index }}</td>
                             <td class="text-nowrap">{{ $order->order_code }}</td>
-                            <td>{{ $order->client_name_snapshot }}</td>
+                            <td>{{ $order->client_name_snapshot }}<div class="small text-muted">NPWP: {{ $order->client_npwp_snapshot ?: '-' }}</div></td>
                             <td>{{ $order->processes->map(fn ($process) => $process->service?->name . ($process->action_snapshot ? ' · '.$process->action_snapshot : ''))->join(', ') }}</td>
                             <td>{{ $order->title }}</td>
                             <td>

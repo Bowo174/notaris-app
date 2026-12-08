@@ -45,6 +45,7 @@ class NotarisOrderController extends Controller
         $validated = $request->validate([
             'client.name' => ['required', 'string', 'max:255'],
             'client.nik' => ['nullable', 'digits:16'],
+            'client.npwp' => ['nullable', 'string', 'max:32', 'regex:/^[0-9.\\-\\s]+$/'],
             'client.client_type' => ['required', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
             'client.phone' => ['required', 'string', 'max:24'],
             'client.email' => ['nullable', 'email', 'max:255'],
@@ -84,6 +85,7 @@ class NotarisOrderController extends Controller
                 'created_by' => $request->user()->id,
                 'client_name_snapshot' => $client->name,
                 'client_nik_snapshot' => $client->nik,
+                'client_npwp_snapshot' => $client->npwp,
                 'client_type_snapshot' => $client->client_type,
                 'client_phone_snapshot' => $client->phone,
                 'client_email_snapshot' => $client->email,
@@ -154,6 +156,7 @@ class NotarisOrderController extends Controller
         $validated = $request->validate([
             'client.name' => ['required', 'string', 'max:255'],
             'client.nik' => ['nullable', 'digits:16'],
+            'client.npwp' => ['nullable', 'string', 'max:32', 'regex:/^[0-9.\\-\\s]+$/'],
             'client.client_type' => ['required', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
             'client.phone' => ['required', 'string', 'max:24'],
             'client.email' => ['nullable', 'email', 'max:255'],
@@ -206,6 +209,7 @@ class NotarisOrderController extends Controller
             $order->update([
                 'client_name_snapshot' => $client->name,
                 'client_nik_snapshot' => $client->nik,
+                'client_npwp_snapshot' => $client->npwp,
                 'client_type_snapshot' => $client->client_type,
                 'client_phone_snapshot' => $client->phone,
                 'client_email_snapshot' => $client->email,
