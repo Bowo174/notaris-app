@@ -252,6 +252,29 @@ class NotarisOrderController extends Controller
         return back()->with('success', 'Status pemesanan diperbarui.');
     }
 
+    public function destroy(Order $order): RedirectResponse
+    {
+        abort_unless($this->isNotarisOrder($order), 404);
+
+        if ($order->workSheets()->exists() || $order->invoices()->exists()) {
+            throw ValidationException::withMessages([
+                'order' => 'Pemesanan tidak dapat dihapus karena sudah memiliki Lembar Kerja atau Invoice terkait.',
+            ]);
+        }
+
+        $clientProfileId = $order->client_profile_id;
+        $filePaths = $order->files()->pluck('path');
+
+        DB::transaction(fn () => $order->delete());
+        Storage::disk('local')->delete($filePaths->all());
+
+        if (! ClientProfile::query()->whereHas('orders')->whereKey($clientProfileId)->exists()) {
+            ClientProfile::query()->whereKey($clientProfileId)->delete();
+        }
+
+        return redirect()->route('notaris.orders.index')->with('success', 'Pemesanan Notaris berhasil dihapus.');
+    }
+
     public function previewFile(\App\Models\OrderFile $orderFile)
     {
         $orderFile->load('order.services');

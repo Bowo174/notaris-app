@@ -28,6 +28,7 @@ Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')
     Route::post('/pemesanan', [NotarisOrderController::class, 'store'])->name('orders.store');
     Route::get('/pemesanan/{order}/edit', [NotarisOrderController::class, 'edit'])->name('orders.edit');
     Route::patch('/pemesanan/{order}', [NotarisOrderController::class, 'update'])->name('orders.update');
+    Route::delete('/pemesanan/{order}', [NotarisOrderController::class, 'destroy'])->name('orders.destroy');
     Route::get('/pemesanan/{order}', [NotarisOrderController::class, 'show'])->name('orders.show');
     Route::patch('/pemesanan/{order}/status', [NotarisOrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::get('/berkas-pemesanan/{orderFile}', [NotarisOrderController::class, 'previewFile'])->name('orders.files.preview');

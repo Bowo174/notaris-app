@@ -9,6 +9,7 @@
     </div>
 
     @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
+    @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <section class="bg-white border rounded shadow-sm p-3">
         <div class="table-responsive">
             <table class="table table-hover mb-0">
@@ -35,6 +36,10 @@
                             <td class="text-nowrap">
                                 <a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.show', $order) }}" aria-label="Lihat pemesanan" title="Lihat"><i class="fas fa-eye" aria-hidden="true"></i></a>
                                 <a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.edit', $order) }}" aria-label="Edit pemesanan" title="Edit"><i class="fas fa-pen" aria-hidden="true"></i></a>
+                                <form method="POST" action="{{ route('notaris.orders.destroy', $order) }}" class="d-inline" onsubmit="return confirm('Hapus pemesanan {{ addslashes($order->order_code) }}? Data berkas pendukungnya juga akan dihapus.')">
+                                    @csrf @method('DELETE')
+                                    <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="Hapus pemesanan" title="Hapus"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                                </form>
                             </td>
                         </tr>
                     @empty
