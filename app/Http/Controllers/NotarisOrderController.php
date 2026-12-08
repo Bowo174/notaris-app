@@ -195,8 +195,23 @@ class NotarisOrderController extends Controller
         }
 
         $removed = $existingProcesses->except($keptIds);
+        $hasDownstreamData = $order->invoices()->exists() || $existingProcesses->contains(fn (OrderProcess $process) => $process->notarisDeed()->exists());
+        if ($hasDownstreamData) {
+            $hasAddedProcess = collect($validated['processes'])->contains(fn ($row) => empty($row['id']));
+            $hasChangedProcess = collect($validated['processes'])->contains(function ($row) use ($existingProcesses) {
+                if (empty($row['id']) || ! $existingProcesses->has($row['id'])) return false;
+                $existing = $existingProcesses->get($row['id']);
+                return (int) $existing->service_id !== (int) $row['service_id']
+                    || (string) ($existing->action_snapshot ?? '') !== trim($row['action'] ?? '');
+            });
+            if ($removed->isNotEmpty() || $hasAddedProcess || $hasChangedProcess) {
+                throw ValidationException::withMessages([
+                    'processes' => 'Daftar proses tidak dapat diubah setelah invoice atau data akta dibuat. Buat pemesanan baru untuk proses tambahan/perubahan.',
+                ]);
+            }
+        }
         foreach ($removed as $process) {
-            if ($process->workSheet()->exists() || $process->invoice()->exists()) {
+            if ($process->workSheet()->exists() || $process->invoice()->exists() || $process->notarisDeed()->exists()) {
                 throw ValidationException::withMessages(['processes' => 'Proses yang sudah memiliki lembar kerja atau invoice tidak dapat dihapus.']);
             }
         }

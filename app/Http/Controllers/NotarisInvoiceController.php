@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Service;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,10 +18,9 @@ class NotarisInvoiceController extends Controller
 {
     public function index(): View
     {
-        $orders = $this->orders()->withCount('invoices')->latest('id')->get();
         $invoices = Invoice::with(['order', 'items', 'payments'])->whereHas('order.services', fn ($q) => $q->where('service_type', 'Notaris'))->latest('id')->get();
 
-        return view('notaris.invoices.index', compact('orders', 'invoices') + ['accessibleServices' => $this->accessibleServices()]);
+        return view('notaris.invoices.index', compact('invoices') + ['accessibleServices' => $this->accessibleServices()]);
     }
 
     public function create(): View
@@ -57,23 +57,28 @@ class NotarisInvoiceController extends Controller
         return redirect()->route('notaris.invoices.index')->with('success', 'Invoice Notaris berhasil diperbarui.');
     }
 
-    public function addPayment(Request $request, Invoice $invoice): RedirectResponse
+    public function addPayment(Request $request, Invoice $invoice): JsonResponse
     {
         abort_unless($this->isNotarisInvoice($invoice), 404);
-        $data = $request->validate(['payment_date' => ['required', 'date'], 'amount' => ['required', 'integer', 'min:1'], 'note' => ['nullable', 'string', 'max:255']]);
+        $data = $request->validate(['payment_date' => ['required', 'date'], 'amount' => ['required', 'integer', 'min:1', 'max:999999999999'], 'note' => ['nullable', 'string', 'max:255']]);
         if ($invoice->payments()->sum('amount') + $data['amount'] > $invoice->total_amount) throw ValidationException::withMessages(['amount' => 'Pembayaran melebihi sisa tagihan.']);
         $invoice->payments()->create($data + ['recorded_by' => $request->user()->id]);
-        return back()->with('success', 'Pembayaran berhasil dicatat.');
+        return response()->json(['message' => 'Pembayaran berhasil dicatat.']);
     }
 
     private function validateInvoice(Request $request, ?Invoice $invoice = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'order_id' => ['required', 'integer', Rule::exists('orders', 'id'), $invoice ? Rule::in([$invoice->order_id]) : Rule::unique('invoices', 'billing_order_id')],
             'invoice_date' => ['required', 'date'], 'notes' => ['nullable', 'string', 'max:5000'],
             'items' => ['required', 'array', 'min:1', 'max:50'], 'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.amount' => ['required', 'integer', 'min:0', 'max:999999999999'],
         ]);
+        if (collect($data['items'])->sum(fn ($item) => (int) $item['amount']) < 1) {
+            throw ValidationException::withMessages(['items' => 'Total invoice harus lebih dari Rp 0.']);
+        }
+
+        return $data;
     }
 
     private function saveInvoice(Invoice $invoice, array $data, Order $order): void
