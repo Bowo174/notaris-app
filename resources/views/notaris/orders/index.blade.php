@@ -21,9 +21,21 @@
                             <td>{{ $order->client_name_snapshot }}</td>
                             <td>{{ $order->processes->map(fn ($process) => $process->service?->name . ($process->action_snapshot ? ' · '.$process->action_snapshot : ''))->join(', ') }}</td>
                             <td>{{ $order->title }}</td>
-                            <td><span class="badge badge-info">{{ $order->status }}</span></td>
+                            <td>
+                                <form method="POST" action="{{ route('notaris.orders.status.update', $order) }}" class="d-flex align-items-center" style="min-width: 170px">
+                                    @csrf @method('PATCH')
+                                    <label class="sr-only" for="notaris-status-{{ $order->id }}">Status {{ $order->order_code }}</label>
+                                    <select id="notaris-status-{{ $order->id }}" name="status" class="form-control form-control-sm mr-1">
+                                        @foreach ($statuses as $status)<option value="{{ $status }}" @selected($order->status === $status)>{{ $status }}</option>@endforeach
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-primary" type="submit" title="Simpan status" aria-label="Simpan status"><i class="fas fa-save" aria-hidden="true"></i></button>
+                                </form>
+                            </td>
                             <td class="text-nowrap">{{ $order->created_at->format('d/m/Y') }}</td>
-                            <td><a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.show', $order) }}" aria-label="Lihat pemesanan"> <i class="fas fa-eye" aria-hidden="true"></i></a></td>
+                            <td class="text-nowrap">
+                                <a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.show', $order) }}" aria-label="Lihat pemesanan" title="Lihat"><i class="fas fa-eye" aria-hidden="true"></i></a>
+                                <a class="btn btn-sm btn-outline-primary" href="{{ route('notaris.orders.edit', $order) }}" aria-label="Edit pemesanan" title="Edit"><i class="fas fa-pen" aria-hidden="true"></i></a>
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="8" class="text-center text-muted py-4">Belum ada pemesanan Notaris.</td></tr>
