@@ -74,7 +74,7 @@
         @endif
     </section>
 
-    @if ($role === 'Notaris')<section class="border-left-primary bg-white shadow-sm p-4"><div class="font-weight-bold text-primary text-uppercase small mb-1">Hak akses</div><div class="text-gray-700">Akun Notaris dapat melihat layanan dan data client sesuai jenis layanan, tanpa akses untuk mengubah atau menghapus data.</div></section>@endif
+    @if ($role === 'Notaris')<section class="border-left-primary bg-white shadow-sm p-4"><div class="font-weight-bold text-primary text-uppercase small mb-1">Pemesanan Notaris</div><div class="text-gray-700">Catat pemohon, layanan, proses yang diminta, dan berkas pendukung pada satu pemesanan.</div><a href="{{ route('notaris.orders.index') }}" class="btn btn-primary btn-sm mt-3">Buka Pemesanan</a></section>@endif
 @endsection
 
 @if ($role === 'PPAT')

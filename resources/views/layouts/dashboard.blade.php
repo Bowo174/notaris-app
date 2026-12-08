@@ -65,6 +65,9 @@
                         <a class="nav-link" href="{{ route('ppat.invoices.index') }}"><i class="fas fa-fw fa-file-invoice-dollar"></i><span>Invoice</span></a>
                     </li>
                 @else
+                <li class="nav-item {{ request()->routeIs('notaris.orders.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('notaris.orders.index') }}"><i class="fas fa-fw fa-clipboard-list"></i><span>Pemesanan</span></a>
+                </li>
                 <li class="nav-item {{ request()->routeIs($workspaceRoute . '.services.*') ? 'active' : '' }}">
                     <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#workspaceServices" aria-expanded="{{ request()->routeIs($workspaceRoute . '.services.*') ? 'true' : 'false' }}" aria-controls="workspaceServices">
                         <i class="fas fa-fw fa-concierge-bell"></i><span>Layanan</span>

@@ -27,7 +27,7 @@ class OrderProcess extends Model
     ];
 
     protected $fillable = [
-        'order_id', 'process_type', 'service_id', 'name_snapshot', 'code_snapshot',
+        'order_id', 'process_type', 'service_id', 'name_snapshot', 'code_snapshot', 'action_snapshot',
     ];
 
     public function order(): BelongsTo
