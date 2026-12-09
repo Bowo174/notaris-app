@@ -28,8 +28,7 @@ class NotarisWorkSheetController extends Controller
     {
         abort_unless($this->isNotarisAct($process), 404);
         $process->load(['order', 'service', 'notarisDeed.appearers']);
-        $appearers = NotarisAppearer::orderBy('name')->get();
-        return view('notaris.work-sheets.edit', ['process' => $process, 'appearers' => $appearers, 'natures' => config('notaris.deed_natures'), 'accessibleServices' => $this->accessibleServices()]);
+        return view('notaris.work-sheets.edit', ['process' => $process, 'natures' => config('notaris.deed_natures'), 'accessibleServices' => $this->accessibleServices()]);
     }
 
     public function update(Request $request, OrderProcess $process, NotarisDeedNumbering $numbering): RedirectResponse
@@ -37,34 +36,22 @@ class NotarisWorkSheetController extends Controller
         abort_unless($this->isNotarisAct($process), 404);
         $data = $request->validate([
             'deed_date' => ['required', 'date'], 'deed_nature' => ['required', 'string', Rule::in(config('notaris.deed_natures'))],
-            'description' => ['nullable', 'string', 'max:255'], 'appearers' => ['nullable', 'array', 'max:6'],
-            'appearers.*' => ['nullable', 'integer', 'distinct', 'exists:notaris_appearers,id'],
-            'new_appearer.name' => ['nullable', 'string', 'max:255'],
-            'new_appearer.birth_place' => ['nullable', 'required_with:new_appearer.name', 'string', 'max:255'],
-            'new_appearer.birth_date' => ['nullable', 'required_with:new_appearer.name', 'date'],
-            'new_appearer.occupation' => ['nullable', 'required_with:new_appearer.name', 'string', 'max:255'],
-            'new_appearer.address' => ['nullable', 'required_with:new_appearer.name', 'string', 'max:2000'],
-            'new_appearer.nik' => ['nullable', 'required_with:new_appearer.name', 'digits:16'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'appearers' => ['required', 'array', 'min:1', 'max:6'],
+            'appearers.*.name' => ['required', 'string', 'max:255'],
+            'appearers.*.birth_place' => ['required', 'string', 'max:255'],
+            'appearers.*.birth_date' => ['required', 'date'],
+            'appearers.*.occupation' => ['required', 'string', 'max:255'],
+            'appearers.*.address' => ['required', 'string', 'max:2000'],
+            'appearers.*.nik' => ['required', 'digits:16', 'distinct'],
         ], [
-            'new_appearer.nik.digits' => 'NIK penghadap harus tepat 16 digit.',
-            'new_appearer.nik.required_with' => 'NIK wajib diisi untuk penghadap baru.',
+            'appearers.*.nik.digits' => 'NIK setiap penghadap harus tepat 16 digit angka.',
+            'appearers.*.nik.distinct' => 'NIK penghadap tidak boleh diulang dalam satu akta.',
+            'appearers.*.required' => 'Data setiap penghadap wajib dilengkapi.',
         ]);
 
-        $data['appearers'] = array_values(array_filter($data['appearers'] ?? []));
-        $newName = $data['new_appearer']['name'] ?? null;
-        if (empty($data['appearers']) && empty($newName)) {
-            return back()->withErrors(['appearers' => 'Pilih minimal satu penghadap atau isi nama penghadap baru.'])->withInput();
-        }
-        if (count($data['appearers']) + (filled($newName) ? 1 : 0) > 6) {
-            return back()->withErrors(['appearers' => 'Maksimal enam penghadap untuk satu akta.'])->withInput();
-        }
-
         DB::transaction(function () use ($data, $process, $numbering) {
-            $appearerIds = $data['appearers'] ?? [];
-            if (! empty($data['new_appearer']['name'] ?? null)) {
-                $appearer = NotarisAppearer::create($data['new_appearer']);
-                $appearerIds[] = $appearer->id;
-            }
+            $appearerIds = collect($data['appearers'])->map(fn ($person) => NotarisAppearer::firstOrCreate($person)->id)->all();
             $deed = NotarisDeed::where('order_process_id', $process->id)->lockForUpdate()->first();
             $oldYear = $deed?->deed_date?->format('Y');
             if (! $deed) {
@@ -75,6 +62,20 @@ class NotarisWorkSheetController extends Controller
             foreach (array_unique(array_filter([$oldYear, $deed->deed_date->format('Y')])) as $year) $this->recalculateNumbers($year, $numbering);
         });
         return redirect()->route('notaris.work-sheets.index')->with('success', 'Data buku akta berhasil disimpan.');
+    }
+
+    public function destroy(NotarisDeed $deed, NotarisDeedNumbering $numbering): RedirectResponse
+    {
+        $deed->load('order.services');
+        abort_unless($deed->order && $deed->order->services->contains('service_type', 'Notaris'), 404);
+        $year = $deed->deed_date->format('Y');
+
+        DB::transaction(function () use ($deed, $year, $numbering) {
+            $deed->delete();
+            $this->recalculateNumbers($year, $numbering);
+        });
+
+        return redirect()->route('notaris.work-sheets.index')->with('success', 'Data Buku Akta berhasil dihapus.');
     }
 
     private function isNotarisAct(OrderProcess $process): bool

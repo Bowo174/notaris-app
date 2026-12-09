@@ -6,8 +6,8 @@ use App\Models\NotarisDeed;
 use App\Models\Service;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use App\Services\NotarisMonthlyReportDocument;
+use PhpOffice\PhpWord\IOFactory;
 
 class NotarisReportController extends Controller
 {
@@ -20,20 +20,15 @@ class NotarisReportController extends Controller
         ]);
     }
 
-    public function download(Request $request)
+    public function download(Request $request, NotarisMonthlyReportDocument $document)
     {
         $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
         $deeds = $this->query($month)->get();
-        $book = new Spreadsheet();
-        $sheet = $book->getActiveSheet();
-        $sheet->setTitle('Buku Akta');
-        $sheet->fromArray([['No. Bulanan', 'No. Tahunan', 'Tanggal Akta', 'Sifat Akta', 'Keterangan', 'Penghadap']], null, 'A1');
-        foreach ($deeds as $index => $deed) {
-            $sheet->fromArray([[$deed->monthly_number, $deed->annual_number, $deed->deed_date->format('d/m/Y'), $deed->deed_nature, $deed->description, $deed->appearers->pluck('name')->implode('; ')]], null, 'A'.($index + 2));
-        }
-        foreach (range('A', 'F') as $column) $sheet->getColumnDimension($column)->setAutoSize(true);
-        $filename = 'Buku-Akta-Notaris-'.$month.'.xlsx';
-        return response()->streamDownload(function () use ($book) { (new Xlsx($book))->save('php://output'); }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+        $word = $document->build($deeds, $month);
+        $filename = 'Buku-Akta-Notaris-'.$month.'.docx';
+        return response()->streamDownload(function () use ($word) {
+            IOFactory::createWriter($word, 'Word2007')->save('php://output');
+        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
     }
 
     private function query(string $month)

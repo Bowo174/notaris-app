@@ -23,6 +23,7 @@ class ServiceSeeder extends Seeder
             ['service_type' => 'Notaris', 'name' => 'FIRMA', 'base_price' => 350000, 'estimated_duration' => 1, 'estimate_unit' => 'hari'],
             ['service_type' => 'Notaris', 'name' => 'PERSEKUTUAN PERDATA', 'base_price' => 350000, 'estimated_duration' => 1, 'estimate_unit' => 'hari'],
             ['service_type' => 'Notaris', 'name' => 'USAHA DAGANG', 'base_price' => 0, 'estimated_duration' => null, 'estimate_unit' => null],
+            ['service_type' => 'Notaris', 'name' => 'PERUSAHAAN PERORANGAN', 'base_price' => 0, 'estimated_duration' => null, 'estimate_unit' => null],
             ['service_type' => 'Notaris', 'name' => 'LAINNYA', 'base_price' => 0, 'estimated_duration' => null, 'estimate_unit' => null],
             ['service_type' => 'PPAT', 'name' => 'AJB', 'base_price' => 4500000, 'estimated_duration' => 7, 'estimate_unit' => 'hari'],
             ['service_type' => 'PPAT', 'name' => 'ATM', 'base_price' => 3500000, 'estimated_duration' => 6, 'estimate_unit' => 'hari'],

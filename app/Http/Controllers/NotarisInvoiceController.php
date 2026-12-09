@@ -25,14 +25,14 @@ class NotarisInvoiceController extends Controller
 
     public function create(): View
     {
-        $orders = $this->orders()->whereDoesntHave('invoices')->with('processes')->latest('id')->get();
+        $orders = $this->orders()->whereDoesntHave('invoices')->with('processes.service')->latest('id')->get();
         return view('notaris.invoices.form', ['invoice' => null, 'orders' => $orders, 'accessibleServices' => $this->accessibleServices()]);
     }
 
     public function edit(Invoice $invoice): View
     {
         abort_unless($this->isNotarisInvoice($invoice), 404);
-        $orders = collect([$invoice->order()->with('processes')->first()]);
+        $orders = collect([$invoice->order()->with('processes.service')->first()]);
         $invoice->load(['items', 'payments']);
         return view('notaris.invoices.form', compact('invoice', 'orders') + ['accessibleServices' => $this->accessibleServices()]);
     }
@@ -40,7 +40,7 @@ class NotarisInvoiceController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validateInvoice($request);
-        $order = $this->orders()->with('processes')->findOrFail($data['order_id']);
+        $order = $this->orders()->with('processes.service')->findOrFail($data['order_id']);
         if ($order->invoices()->exists()) throw ValidationException::withMessages(['order_id' => 'Pemesanan ini sudah memiliki invoice.']);
         DB::transaction(fn () => $this->saveInvoice(new Invoice(), $data, $order));
         return redirect()->route('notaris.invoices.index')->with('success', 'Invoice Notaris berhasil dibuat.');
@@ -50,7 +50,7 @@ class NotarisInvoiceController extends Controller
     {
         abort_unless($this->isNotarisInvoice($invoice), 404);
         $data = $this->validateInvoice($request, $invoice);
-        $order = $this->orders()->with('processes')->findOrFail($invoice->order_id);
+        $order = $this->orders()->with('processes.service')->findOrFail($invoice->order_id);
         $newTotal = collect($data['items'])->sum(fn ($item) => (int) $item['amount']);
         if ($invoice->payments()->sum('amount') > $newTotal) throw ValidationException::withMessages(['items' => 'Total tidak boleh kurang dari pembayaran yang telah dicatat.']);
         DB::transaction(fn () => $this->saveInvoice($invoice, $data, $order));
@@ -91,7 +91,7 @@ class NotarisInvoiceController extends Controller
             'invoice_date' => $data['invoice_date'], 'total_amount' => $total,
             'service_fee' => $total, 'pph_base' => 0, 'pph_rate' => 0, 'pph_amount' => 0,
             'bphtb_base' => 0, 'bphtb_rate' => 0, 'bphtb_amount' => 0, 'other_costs' => 0,
-            'transaction_name' => $order->processes->pluck('name_snapshot')->filter()->unique()->implode(', '),
+            'transaction_name' => $order->processes->map(fn ($process) => trim(($process->service?->name ?: $process->name_snapshot).($process->action_snapshot ? ' - '.$process->action_snapshot : '')))->filter()->unique()->implode(', '),
             'notes' => $data['notes'] ?? null,
         ])->save();
         $invoice->items()->delete();
