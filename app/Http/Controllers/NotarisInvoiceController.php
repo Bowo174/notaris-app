@@ -13,14 +13,29 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 class NotarisInvoiceController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
-        $invoices = Invoice::with(['order', 'items', 'payments'])->whereHas('order.services', fn ($q) => $q->where('service_type', 'Notaris'))->latest('id')->get();
+        $query = Invoice::query()->with(['order', 'payments'])
+            ->whereHas('order.services', fn ($q) => $q->where('service_type', 'Notaris'))
+            ->latest('invoices.id');
 
-        return view('notaris.invoices.index', compact('invoices') + ['accessibleServices' => $this->accessibleServices()]);
+        if ($request->ajax()) {
+            return DataTables::eloquent($query)
+                ->addIndexColumn()
+                ->addColumn('order_code', fn (Invoice $invoice) => $invoice->order?->order_code ?? '-')
+                ->addColumn('client_name', fn (Invoice $invoice) => $invoice->order?->client_name_snapshot ?? '-')
+                ->addColumn('paid_amount', fn (Invoice $invoice) => $invoice->payments->sum('amount'))
+                ->addColumn('remaining_amount', fn (Invoice $invoice) => max(0, $invoice->total_amount - $invoice->payments->sum('amount')))
+                ->addColumn('actions', fn (Invoice $invoice) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.invoices.edit', $invoice)).'" title="Edit invoice" aria-label="Edit invoice"><i class="fas fa-pen" aria-hidden="true"></i></a>')
+                ->rawColumns(['actions'])
+                ->toJson();
+        }
+
+        return view('notaris.invoices.index', ['accessibleServices' => $this->accessibleServices()]);
     }
 
     public function create(): View

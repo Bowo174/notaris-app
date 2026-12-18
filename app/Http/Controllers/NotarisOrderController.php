@@ -6,6 +6,7 @@ use App\Models\ClientProfile;
 use App\Models\Order;
 use App\Models\OrderProcess;
 use App\Models\Service;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,20 +14,48 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 class NotarisOrderController extends Controller
 {
     private const PT_ACTIONS = ['Pendirian', 'Perubahan', 'Pembubaran', 'Akuisisi / Merger / Penggabungan'];
 
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
-        $orders = $this->notarisOrders()
-            ->with(['services:id,name,code', 'processes.service:id,name', 'files'])
-            ->withCount('files')->latest()->paginate(15);
+        $query = $this->notarisOrders()
+            ->with('processes.service:id,name')
+            ->latest('orders.id');
+
+        if ($request->ajax()) {
+            return DataTables::eloquent($query)
+                ->addIndexColumn()
+                ->addColumn('client_display', fn (Order $order) => e($order->client_name_snapshot).'<div class="small text-muted">NPWP: '.e($order->client_npwp_snapshot ?: '-').'</div>')
+                ->addColumn('processes_display', fn (Order $order) => $order->processes->map(fn (OrderProcess $process) => trim(($process->service?->name ?: $process->name_snapshot).($process->action_snapshot ? ' · '.$process->action_snapshot : '')))->implode(', '))
+                ->addColumn('status_control', function (Order $order) {
+                    $options = collect(Order::STATUSES)->map(fn ($status) => '<option value="'.e($status).'"'.($order->status === $status ? ' selected' : '').'>'.e($status).'</option>')->implode('');
+                    return '<form method="POST" action="'.e(route('notaris.orders.status.update', $order)).'" class="d-flex align-items-center js-notaris-status-form" style="min-width:170px">'
+                        .'<input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="hidden" name="_method" value="PATCH">'
+                        .'<select name="status" class="form-control form-control-sm mr-1">'.$options.'</select>'
+                        .'<button class="btn btn-sm btn-outline-primary" type="submit" title="Simpan status" aria-label="Simpan status"><i class="fas fa-save" aria-hidden="true"></i></button></form>';
+                })
+                ->addColumn('actions', fn (Order $order) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.orders.show', $order)).'" title="Lihat" aria-label="Lihat pemesanan"><i class="fas fa-eye" aria-hidden="true"></i></a> '
+                    .'<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.orders.edit', $order)).'" title="Edit" aria-label="Edit pemesanan"><i class="fas fa-pen" aria-hidden="true"></i></a> '
+                    .'<form method="POST" action="'.e(route('notaris.orders.destroy', $order)).'" class="d-inline js-delete-notaris-order" data-order-code="'.e($order->order_code).'">'
+                    .'<input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="hidden" name="_method" value="DELETE">'
+                    .'<button class="btn btn-sm btn-outline-danger" type="submit" title="Hapus" aria-label="Hapus pemesanan"><i class="fas fa-trash" aria-hidden="true"></i></button></form>')
+                ->editColumn('created_at', fn (Order $order) => $order->created_at?->format('d/m/Y'))
+                ->filterColumn('processes_display', function ($query, $keyword) {
+                    $query->whereHas('processes', fn ($processes) => $processes->where(function ($process) use ($keyword) {
+                        $process->where('name_snapshot', 'like', "%{$keyword}%")
+                            ->orWhere('action_snapshot', 'like', "%{$keyword}%")
+                            ->orWhereHas('service', fn ($service) => $service->where('name', 'like', "%{$keyword}%"));
+                    }));
+                })
+                ->rawColumns(['client_display', 'status_control', 'actions'])
+                ->toJson();
+        }
 
         return view('notaris.orders.index', [
-            'orders' => $orders,
-            'statuses' => Order::STATUSES,
             'accessibleServices' => $this->menuServices(),
         ]);
     }
@@ -132,7 +161,6 @@ class NotarisOrderController extends Controller
 
         return view('notaris.orders.show', [
             'order' => $order,
-            'statuses' => Order::STATUSES,
             'accessibleServices' => $this->menuServices(),
         ]);
     }
@@ -164,6 +192,7 @@ class NotarisOrderController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'related_parties' => ['nullable', 'string', 'max:5000'],
             'internal_notes' => ['nullable', 'string', 'max:5000'],
+            'status' => ['required', Rule::in(Order::STATUSES)],
             'processes' => ['required', 'array', 'min:1', 'max:20'],
             'processes.*.id' => ['nullable', 'integer', 'distinct'],
             'processes.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')->where(fn ($query) => $query->where('service_type', 'Notaris'))],
@@ -171,17 +200,43 @@ class NotarisOrderController extends Controller
             'files' => ['sometimes', 'array', 'max:20'],
             'files.*.label' => ['required_with:files.*.file', 'string', 'max:255'],
             'files.*.file' => ['required_with:files.*.label', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+            'existing_files' => ['sometimes', 'array'],
+            'existing_files.*.label' => ['required', 'string', 'max:255'],
+            'existing_files.*.original_name' => ['required', 'string', 'max:255'],
+            'existing_files.*.replacement' => ['nullable', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
         ], [
             'client.nik.digits' => 'NIK harus terdiri dari tepat 16 digit angka.',
             'processes.required' => 'Pemesanan harus memiliki minimal satu proses.',
             'processes.*.service_id.exists' => 'Layanan yang dipilih tidak tersedia untuk Notaris.',
             'files.*.file.mimes' => 'Berkas harus berformat PDF, DOC, atau DOCX.',
             'files.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
+            'existing_files.*.replacement.mimes' => 'Berkas pengganti harus berformat PDF, DOC, atau DOCX.',
+            'existing_files.*.replacement.max' => 'Ukuran setiap berkas maksimal 10 MB.',
         ]);
 
         $services = Service::query()->where('service_type', 'Notaris')
             ->whereIn('id', collect($validated['processes'])->pluck('service_id')->unique())->get()->keyBy('id');
         $existingProcesses = $order->processes()->get()->keyBy('id');
+        $existingFiles = $order->files()->get()->keyBy('id');
+        foreach ($validated['existing_files'] ?? [] as $fileId => $fileData) {
+            if (! $existingFiles->has((int) $fileId)) {
+                throw ValidationException::withMessages(["existing_files.{$fileId}" => 'Berkas tidak termasuk dalam pemesanan ini.']);
+            }
+            $file = $existingFiles->get((int) $fileId);
+            $replacement = $request->file("existing_files.{$fileId}.replacement");
+            $expectedExtension = strtolower(pathinfo($replacement?->getClientOriginalName() ?: $file->original_name, PATHINFO_EXTENSION));
+            if ($replacement && strtolower(pathinfo($fileData['original_name'], PATHINFO_EXTENSION)) !== $expectedExtension) {
+                $replacementName = basename(str_replace('\\', '/', $replacement->getClientOriginalName()));
+                $validated['existing_files'][$fileId]['original_name'] = str_replace(['<', '>', ':', '"', '|', '?', '*'], '-', $replacementName);
+                $fileData['original_name'] = $validated['existing_files'][$fileId]['original_name'];
+            }
+            if (strpbrk($fileData['original_name'], '/\\:*?"<>|') !== false) {
+                throw ValidationException::withMessages(["existing_files.{$fileId}.original_name" => 'Nama file tidak boleh berisi karakter pemisah path atau karakter khusus.']);
+            }
+            if (strtolower(pathinfo($fileData['original_name'], PATHINFO_EXTENSION)) !== $expectedExtension) {
+                throw ValidationException::withMessages(["existing_files.{$fileId}.original_name" => 'Ekstensi nama file harus sesuai dengan file yang digunakan.']);
+            }
+        }
         $keptIds = [];
         foreach ($validated['processes'] as $index => $row) {
             $service = $services->get($row['service_id']);
@@ -216,7 +271,8 @@ class NotarisOrderController extends Controller
             }
         }
 
-        DB::transaction(function () use ($request, $validated, $order, $services, $existingProcesses, $keptIds, $removed) {
+        $pathsToDelete = [];
+        DB::transaction(function () use ($request, $validated, $order, $services, $existingProcesses, $keptIds, $removed, $existingFiles, &$pathsToDelete) {
             $client = $order->client;
             $client->update($validated['client']);
             $first = $services->get($validated['processes'][0]['service_id']);
@@ -235,6 +291,7 @@ class NotarisOrderController extends Controller
                 'title' => $validated['title'],
                 'related_parties' => $validated['related_parties'] ?? null,
                 'internal_notes' => $validated['internal_notes'] ?? null,
+                'status' => $validated['status'],
             ]);
 
             $selectedIds = collect($validated['processes'])->pluck('service_id')->unique();
@@ -256,8 +313,24 @@ class NotarisOrderController extends Controller
                 else $order->processes()->create($attributes);
             }
 
+            foreach ($validated['existing_files'] ?? [] as $fileId => $fileData) {
+                $file = $existingFiles->get((int) $fileId);
+                $replacement = $request->file("existing_files.{$fileId}.replacement");
+                $attributes = ['label' => trim($fileData['label']), 'original_name' => trim($fileData['original_name'])];
+                if ($replacement) {
+                    $pathsToDelete[] = $file->path;
+                    $attributes += [
+                        'path' => $replacement->store("orders/{$order->id}", 'local'),
+                        'mime_type' => $replacement->getMimeType() ?: 'application/octet-stream',
+                        'size' => $replacement->getSize(),
+                    ];
+                }
+                $file->update($attributes);
+            }
+
             $this->storeFiles($request, $order);
         });
+        Storage::disk('local')->delete($pathsToDelete);
 
         return redirect()->route('notaris.orders.show', $order)->with('success', 'Pemesanan Notaris berhasil diperbarui.');
     }
@@ -307,33 +380,16 @@ class NotarisOrderController extends Controller
         ], $inline ? 'inline' : 'attachment');
     }
 
-    public function updateFile(Request $request, \App\Models\OrderFile $orderFile): RedirectResponse
+    public function destroyFile(\App\Models\OrderFile $orderFile)
     {
         $orderFile->load('order.services');
         abort_unless($orderFile->order && $this->isNotarisOrder($orderFile->order), 404);
-        $validated = $request->validate([
-            'label' => ['required', 'string', 'max:255'],
-            'original_name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) {
-                if (strpbrk($value, '/\\:*?"<>|') !== false) $fail('Nama file tidak boleh berisi karakter pemisah path atau karakter khusus.');
-            }],
-        ]);
-        if (strtolower(pathinfo($validated['original_name'], PATHINFO_EXTENSION)) !== strtolower(pathinfo($orderFile->original_name, PATHINFO_EXTENSION))) {
-            throw ValidationException::withMessages(['original_name' => 'Ekstensi file harus tetap sama dengan file yang diunggah.']);
-        }
-        $orderFile->update(['label' => trim($validated['label']), 'original_name' => trim($validated['original_name'])]);
 
-        return back()->with('success', 'Nama berkas berhasil diperbarui.');
-    }
-
-    public function destroyFile(\App\Models\OrderFile $orderFile): RedirectResponse
-    {
-        $orderFile->load('order.services');
-        abort_unless($orderFile->order && $this->isNotarisOrder($orderFile->order), 404);
         $path = $orderFile->path;
         $orderFile->delete();
         Storage::disk('local')->delete($path);
 
-        return back()->with('success', 'Berkas berhasil dihapus.');
+        return response()->json(['message' => 'Berkas berhasil dihapus.']);
     }
 
     private function storeFiles(Request $request, Order $order): void

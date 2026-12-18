@@ -18,6 +18,7 @@
                 <div class="form-group col-md-4"><label for="client-email">Email <span class="text-muted">(opsional)</span></label><input id="client-email" type="email" name="client[email]" class="form-control" value="{{ old('client.email', $order->client_email_snapshot) }}" maxlength="255"></div>
                 <div class="form-group col-12"><label for="client-address">Alamat</label><textarea id="client-address" name="client[address]" class="form-control" rows="2" required>{{ old('client.address', $order->client_address_snapshot) }}</textarea></div>
                 <div class="form-group col-12"><label for="order-title">Judul / pokok permohonan</label><input id="order-title" name="title" class="form-control" value="{{ old('title', $order->title) }}" required maxlength="255"></div>
+                <div class="form-group col-md-4"><label for="order-status">Status pemesanan</label><select id="order-status" name="status" class="form-control" required>@foreach (\App\Models\Order::STATUSES as $status)<option value="{{ $status }}" @selected(old('status', $order->status) === $status)>{{ $status }}</option>@endforeach</select></div>
                 <div class="form-group col-12"><label for="related-parties">Pihak terkait <span class="text-muted">(opsional)</span></label><textarea id="related-parties" name="related_parties" class="form-control" rows="2">{{ old('related_parties', $order->related_parties) }}</textarea></div>
                 <div class="form-group col-12 mb-0"><label for="internal-notes">Catatan internal <span class="text-muted">(opsional)</span></label><textarea id="internal-notes" name="internal_notes" class="form-control" rows="2">{{ old('internal_notes', $order->internal_notes) }}</textarea></div>
             </div>
@@ -40,17 +41,30 @@
         </section>
 
         <section class="bg-white border rounded shadow-sm p-4 mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h6 font-weight-bold mb-0">Tambah Berkas Pendukung</h2><button class="btn btn-sm btn-outline-primary" type="button" id="add-file"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Berkas</button></div>
-            <div id="file-rows"></div><small class="form-text text-muted">PDF, DOC, atau DOCX, maksimal 10 MB per berkas. Berkas lama dikelola dari halaman detail.</small>
+            <div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h6 font-weight-bold mb-0">Berkas Pendukung (<span class="existing-file-count">{{ $order->files->count() }}</span>)</h2><button class="btn btn-sm btn-outline-primary" type="button" id="add-file"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Berkas</button></div>
+            @forelse($order->files as $file)
+                <div class="existing-file-row border-bottom py-3" data-file-id="{{ $file->id }}">
+                    <div class="form-row align-items-end">
+                        <div class="form-group col-md-3"><label>Nama / jenis berkas</label><input class="form-control" name="existing_files[{{ $file->id }}][label]" value="{{ old('existing_files.'.$file->id.'.label', $file->label) }}" required maxlength="255"></div>
+                        <div class="form-group col-md-3"><label>Nama file</label><input class="form-control" name="existing_files[{{ $file->id }}][original_name]" value="{{ old('existing_files.'.$file->id.'.original_name', $file->original_name) }}" required maxlength="255"></div>
+                        <div class="form-group col-md-3"><label>Ganti file (opsional)</label><input class="form-control-file" type="file" name="existing_files[{{ $file->id }}][replacement]" accept=".pdf,.doc,.docx"><small class="form-text text-muted">PDF/DOC/DOCX, maks. 10 MB</small></div>
+                        <div class="form-group col-md-3"><div class="d-flex align-items-center justify-content-between"><a href="{{ route('notaris.orders.files.preview', $file) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary"><i class="fas fa-external-link-alt mr-1" aria-hidden="true"></i>Lihat berkas</a><button class="btn btn-sm btn-outline-danger js-delete-notaris-order-file" type="button" data-delete-url="{{ route('notaris.orders.files.destroy', $file) }}" data-file-label="{{ $file->label }}" aria-label="Hapus berkas {{ $file->label }}" title="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button></div><small class="form-text text-muted">{{ number_format($file->size / 1024, 0) }} KB</small></div>
+                    </div>
+                </div>
+            @empty
+                <p class="text-muted" id="no-existing-files">Belum ada berkas pendukung.</p>
+            @endforelse
+            <div id="file-rows" class="pt-3"></div><small class="form-text text-muted">Perubahan berkas disimpan bersama perubahan pemesanan.</small>
         </section>
         <div class="d-flex justify-content-end mb-4"><a href="{{ route('notaris.orders.show', $order) }}" class="btn btn-light mr-2">Batal</a><button class="btn btn-primary" type="submit"><i class="fas fa-save mr-1" aria-hidden="true"></i>Simpan Perubahan</button></div>
     </form>
 
     <template id="new-process-template"><div class="process-row border-bottom pb-3 mb-3"><div class="form-row align-items-end"><div class="form-group col-md-5 mb-md-0"><label>Layanan / badan</label><select class="form-control process-service" required><option value="">Pilih layanan</option>@foreach ($services as $service)<option value="{{ $service->id }}" data-name="{{ $service->name }}">{{ $service->name }}</option>@endforeach</select></div><div class="form-group col-md-5 mb-md-0"><label class="process-action-label">Proses / keterangan</label><select class="form-control process-action-select"><option value="">Pilih proses PT</option>@foreach ($ptActions as $action)<option value="{{ $action }}">{{ $action }}</option>@endforeach</select><input class="form-control process-action-text d-none" maxlength="255" placeholder="Tuliskan jenis proses"></div><div class="form-group col-md-2 mb-md-0 text-md-right"><button class="btn btn-outline-danger remove-process" type="button" aria-label="Hapus proses"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></div></template>
-    <template id="file-template"><div class="form-row align-items-end file-row mb-2"><div class="form-group col-md-4 mb-2"><label>Nama / jenis berkas</label><input class="form-control" data-name="label" maxlength="255" required></div><div class="form-group col-md-6 mb-2"><label>Pilih berkas</label><input class="form-control-file" data-name="file" type="file" accept=".pdf,.doc,.docx" required></div><div class="form-group col-md-2 mb-2"><button class="btn btn-outline-danger remove-file" type="button" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></template>
+    <template id="file-template"><div class="form-row align-items-end file-row mb-2"><div class="form-group col-md-4 mb-2"><label>Nama / jenis berkas</label><input class="form-control" data-name="label" maxlength="255" required></div><div class="form-group col-md-6 mb-2"><label>Pilih berkas</label><input class="form-control-file" data-name="file" type="file" accept=".pdf,.doc,.docx" required></div><div class="form-group col-md-2 mb-2"><button class="btn btn-outline-danger remove-file" type="button" aria-label="Hapus dari daftar"><i class="fas fa-trash" aria-hidden="true"></i></button></div></div></template>
 @endsection
 
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     (() => {
         const processRows = document.getElementById('process-rows');
@@ -93,6 +107,39 @@
             row.querySelector('.remove-file').addEventListener('click', () => row.remove());
             fileRows.append(row);
         });
+        document.querySelectorAll('.js-delete-notaris-order-file').forEach(button => button.addEventListener('click', async () => {
+            const result = await Swal.fire({
+                icon: 'warning',
+                title: 'Hapus berkas?',
+                text: `Berkas "${button.dataset.fileLabel}" akan dihapus permanen.`,
+                showCancelButton: true,
+                confirmButtonText: 'Ya, hapus',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#c0392b',
+            });
+            if (!result.isConfirmed) return;
+
+            button.disabled = true;
+            try {
+                const response = await fetch(button.dataset.deleteUrl, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                const payload = await response.json();
+                if (!response.ok) throw new Error(payload.message || 'Berkas gagal dihapus.');
+                button.closest('.existing-file-row').remove();
+                const count = document.querySelector('.existing-file-count');
+                if (count) count.textContent = Number(count.textContent) - 1;
+                Swal.fire({ icon: 'success', title: 'Terhapus', text: payload.message, timer: 1400, showConfirmButton: false });
+            } catch (error) {
+                button.disabled = false;
+                Swal.fire({ icon: 'error', title: 'Gagal menghapus', text: error.message });
+            }
+        }));
     })();
 </script>
 @endpush

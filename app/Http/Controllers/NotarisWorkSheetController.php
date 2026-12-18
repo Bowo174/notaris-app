@@ -8,20 +8,53 @@ use App\Models\OrderProcess;
 use App\Models\Service;
 use App\Services\NotarisDeedNumbering;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 class NotarisWorkSheetController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View|JsonResponse
     {
-        $processes = OrderProcess::with(['order', 'service', 'notarisDeed.appearers'])
+        $query = OrderProcess::with(['order', 'service', 'notarisDeed.appearers'])
             ->where('process_type', 'Akta')->whereHas('service', fn ($q) => $q->where('service_type', 'Notaris'))
             ->whereHas('order.invoices')
-            ->latest('id')->paginate(15);
-        return view('notaris.work-sheets.index', compact('processes') + ['accessibleServices' => $this->accessibleServices()]);
+            ->latest('order_processes.id');
+
+        if ($request->ajax()) {
+            return DataTables::eloquent($query)
+                ->addIndexColumn()
+                ->addColumn('order_code', fn (OrderProcess $process) => $process->order?->order_code ?? '-')
+                ->addColumn('client_name', fn (OrderProcess $process) => $process->order?->client_name_snapshot ?? '-')
+                ->addColumn('process_display', fn (OrderProcess $process) => trim(($process->service?->name ?: $process->name_snapshot).($process->action_snapshot ? ' · '.$process->action_snapshot : '')))
+                ->addColumn('deed_date_display', fn (OrderProcess $process) => $process->notarisDeed?->deed_date?->format('d/m/Y') ?? '-')
+                ->addColumn('monthly_number_display', fn (OrderProcess $process) => $process->notarisDeed?->monthly_number ?? '-')
+                ->addColumn('deed_nature_display', fn (OrderProcess $process) => $process->notarisDeed?->deed_nature ?? '-')
+                ->addColumn('appearers_display', fn (OrderProcess $process) => $process->notarisDeed?->appearers->pluck('name')->implode(', ') ?: '-')
+                ->addColumn('completion_status', fn (OrderProcess $process) => '<span class="badge badge-'.($process->notarisDeed?->isComplete() ? 'success' : 'warning').'">'.($process->notarisDeed?->isComplete() ? 'Lengkap' : 'Belum lengkap').'</span>')
+                ->addColumn('actions', function (OrderProcess $process) {
+                    $actions = '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.work-sheets.edit', $process)).'" title="Lengkapi" aria-label="Lengkapi"><i class="fas fa-pen" aria-hidden="true"></i></a>';
+                    if ($process->notarisDeed) {
+                        $actions .= ' <form method="POST" action="'.e(route('notaris.work-sheets.destroy', $process->notarisDeed)).'" class="d-inline js-delete-notaris-deed" data-deed-number="'.e((string) $process->notarisDeed->monthly_number).'">'
+                            .'<input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="hidden" name="_method" value="DELETE">'
+                            .'<button class="btn btn-sm btn-outline-danger" type="submit" title="Hapus dari Buku Akta" aria-label="Hapus dari Buku Akta"><i class="fas fa-trash" aria-hidden="true"></i></button></form>';
+                    }
+                    return $actions;
+                })
+                ->filterColumn('process_display', function ($query, $keyword) {
+                    $query->where(fn ($processes) => $processes->where('name_snapshot', 'like', "%{$keyword}%")
+                        ->orWhere('action_snapshot', 'like', "%{$keyword}%")
+                        ->orWhereHas('service', fn ($service) => $service->where('name', 'like', "%{$keyword}%")));
+                })
+                ->filterColumn('appearers_display', fn ($query, $keyword) => $query->whereHas('notarisDeed.appearers', fn ($person) => $person->where('name', 'like', "%{$keyword}%")))
+                ->rawColumns(['completion_status', 'actions'])
+                ->toJson();
+        }
+
+        return view('notaris.work-sheets.index', ['accessibleServices' => $this->accessibleServices()]);
     }
 
     public function edit(OrderProcess $process): View

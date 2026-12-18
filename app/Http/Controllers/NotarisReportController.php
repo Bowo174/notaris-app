@@ -4,18 +4,33 @@ namespace App\Http\Controllers;
 
 use App\Models\NotarisDeed;
 use App\Models\Service;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use App\Services\NotarisMonthlyReportDocument;
 use PhpOffice\PhpWord\IOFactory;
+use Yajra\DataTables\Facades\DataTables;
 
 class NotarisReportController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now()->format('Y-m');
-        $deeds = $this->query($month)->get();
-        return view('notaris.reports.monthly', compact('deeds', 'month') + [
+        if ($request->ajax()) {
+            return DataTables::eloquent($this->query($month))
+                ->addIndexColumn()
+                ->addColumn('party_names', fn (NotarisDeed $deed) => collect([$deed->appearers->pluck('name')->filter()->implode(', '), $deed->order?->related_parties])->filter()->implode(', '))
+                ->editColumn('deed_date', fn (NotarisDeed $deed) => $deed->deed_date?->format('Y-m-d') ?? null)
+                ->filterColumn('party_names', function ($query, $keyword) {
+                    $query->where(function ($partyQuery) use ($keyword) {
+                        $partyQuery->whereHas('appearers', fn ($people) => $people->where('name', 'like', "%{$keyword}%"))
+                            ->orWhereHas('order', fn ($order) => $order->where('related_parties', 'like', "%{$keyword}%"));
+                    });
+                })
+                ->toJson();
+        }
+
+        return view('notaris.reports.monthly', compact('month') + [
             'accessibleServices' => Service::query()->where('service_type', 'Notaris')->orderBy('name')->get(['id', 'code', 'name', 'service_type']),
         ]);
     }

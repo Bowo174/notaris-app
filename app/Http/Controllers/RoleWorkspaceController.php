@@ -11,10 +11,12 @@ use App\Models\InvoicePayment;
 use App\Models\WorkSheet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 class RoleWorkspaceController extends Controller
 {
@@ -161,7 +163,7 @@ class RoleWorkspaceController extends Controller
         return $months[$date->month - 1].' '.$date->format('y');
     }
 
-    public function service(Request $request, Service $service): View
+    public function service(Request $request, Service $service): View|JsonResponse
     {
         $role = $this->serviceType($request);
         abort_unless($service->service_type === $role, 404);
@@ -180,29 +182,53 @@ class RoleWorkspaceController extends Controller
             ]);
         }
 
-        $clients = Client::query()
+        $clientsQuery = Client::query()
             ->where('service_id', $service->id)
             ->withCount('files')
-            ->orderByDesc('created_at')
-            ->paginate(15);
+            ->orderByDesc('created_at');
+
+        if ($request->ajax()) {
+            return DataTables::eloquent($clientsQuery)
+                ->addIndexColumn()
+                ->addColumn('client_type_display', fn (Client $client) => $this->clientTypeLabel($client->client_type))
+                ->addColumn('actions', fn (Client $client) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.clients.show', $client)).'" title="Lihat client"><i class="fas fa-eye" aria-hidden="true"></i></a>')
+                ->rawColumns(['actions'])
+                ->toJson();
+        }
 
         return view('workspace.service', $this->viewContext($role) + [
             'service' => $service,
-            'clients' => $clients,
+            'clients' => collect(),
         ]);
     }
 
-    public function clients(Request $request): View
+    public function clients(Request $request): View|JsonResponse
     {
         $role = $this->serviceType($request);
-        $clients = Client::query()
+        $clientsQuery = Client::query()
             ->with(['service:id,name,service_type'])
             ->withCount('files')
             ->whereHas('service', fn ($query) => $query->where('service_type', $role))
-            ->orderByDesc('created_at')
-            ->paginate(20);
+            ->orderByDesc('created_at');
+
+        if ($role === 'Notaris' && $request->ajax()) {
+            return DataTables::eloquent($clientsQuery)
+                ->addIndexColumn()
+                ->addColumn('service_name', fn (Client $client) => $client->service?->name ?? '-')
+                ->addColumn('client_type_display', fn (Client $client) => $this->clientTypeLabel($client->client_type))
+                ->addColumn('actions', fn (Client $client) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.clients.show', $client)).'" title="Lihat client"><i class="fas fa-eye" aria-hidden="true"></i></a>')
+                ->rawColumns(['actions'])
+                ->toJson();
+        }
+
+        $clients = $role === 'Notaris' ? collect() : $clientsQuery->paginate(20);
 
         return view('workspace.clients', $this->viewContext($role) + ['clients' => $clients]);
+    }
+
+    private function clientTypeLabel(?string $type): string
+    {
+        return ['individu' => 'Individu', 'badan_usaha' => 'Badan usaha/badan hukum', 'kuasa' => 'Kuasa'][$type ?? ''] ?? ($type ?: '-');
     }
 
     public function client(Request $request, Client $client): View

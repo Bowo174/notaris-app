@@ -2,6 +2,10 @@
 
 @section('title', $service->name)
 
+@if ($role === 'Notaris')
+    @push('styles')<link href="{{ asset('template_dashboard/vendor/datatables/dataTables.bootstrap4.min.css') }}" rel="stylesheet">@endpush
+@endif
+
 @section('content')
     <div class="mb-4">
         <a href="{{ route($dashboardRoute) }}" class="small text-primary"><i class="fas fa-arrow-left mr-1" aria-hidden="true"></i>Kembali ke ringkasan</a>
@@ -43,24 +47,30 @@
         <div class="mt-3">{{ $orders->links() }}</div>
     @else
     <div class="table-responsive bg-white border rounded shadow-sm">
-        <table class="table table-hover mb-0">
-            <thead class="thead-light"><tr><th>Judul Akta</th><th>NIK KTP</th><th>Tipe Client</th><th>No. WA</th><th>Berkas</th><th></th></tr></thead>
-            <tbody>
-                @forelse ($clients as $client)
-                    <tr>
-                        <td>{{ $client->deed_title }}</td>
-                        <td>{{ $client->nik }}</td>
-                        <td>{{ ['individu' => 'Individu', 'badan_usaha' => 'Badan usaha/badan hukum', 'kuasa' => 'Kuasa'][$client->client_type] ?? $client->client_type }}</td>
-                        <td>{{ $client->phone }}</td>
-                        <td>{{ $client->files_count }}</td>
-                        <td class="text-right"><a class="btn btn-sm btn-outline-primary" href="{{ route($workspaceRoute . '.clients.show', $client) }}">Lihat</a></td>
-                    </tr>
-                @empty
-                    <tr><td colspan="6" class="text-center text-muted py-4">Belum ada client untuk layanan ini.</td></tr>
-                @endforelse
-            </tbody>
+        <table id="notaris-service-clients-table" class="table table-hover table-bordered mb-0" style="width:100%">
+            <thead class="thead-light"><tr><th>Judul Akta</th><th>NIK KTP</th><th>Tipe Client</th><th>No. WA</th><th>Berkas</th><th>Aksi</th></tr></thead><tbody></tbody>
         </table>
     </div>
-    <div class="mt-3">{{ $clients->links() }}</div>
     @endif
 @endsection
+
+@if ($role === 'Notaris')
+    @push('scripts')
+        <script src="{{ asset('template_dashboard/vendor/datatables/jquery.dataTables.min.js') }}"></script>
+        <script src="{{ asset('template_dashboard/vendor/datatables/dataTables.bootstrap4.min.js') }}"></script>
+        <script>
+        $(function () {
+            $('#notaris-service-clients-table').DataTable({
+                processing: true, serverSide: true, ajax: @json(route('notaris.services.show', $service)),
+                columns: [
+                    { data: 'deed_title', name: 'deed_title' }, { data: 'nik', name: 'nik' },
+                    { data: 'client_type_display', name: 'client_type' }, { data: 'phone', name: 'phone' },
+                    { data: 'files_count', name: 'files_count', searchable: false },
+                    { data: 'actions', orderable: false, searchable: false, className: 'text-center' }
+                ], pageLength: 10, lengthMenu: [[10, 25, 50], [10, 25, 50]],
+                language: { emptyTable: 'Belum ada client untuk layanan ini', info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ client', infoEmpty: 'Tidak ada data', infoFiltered: '(disaring dari _MAX_ data)', lengthMenu: 'Tampilkan _MENU_ data', loadingRecords: 'Memuat data...', processing: 'Memproses...', search: 'Cari:', zeroRecords: 'Client tidak ditemukan', paginate: { first: 'Awal', last: 'Akhir', next: 'Berikutnya', previous: 'Sebelumnya' } }
+            });
+        });
+        </script>
+    @endpush
+@endif

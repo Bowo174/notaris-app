@@ -47,7 +47,6 @@ Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')
     Route::get('/laporan-bulanan/unduh', [NotarisReportController::class, 'download'])->name('reports.monthly.download');
     Route::patch('/pemesanan/{order}/status', [NotarisOrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::get('/berkas-pemesanan/{orderFile}', [NotarisOrderController::class, 'previewFile'])->name('orders.files.preview');
-    Route::patch('/berkas-pemesanan/{orderFile}', [NotarisOrderController::class, 'updateFile'])->name('orders.files.update');
     Route::delete('/berkas-pemesanan/{orderFile}', [NotarisOrderController::class, 'destroyFile'])->name('orders.files.destroy');
     Route::get('/layanan/{service}', [RoleWorkspaceController::class, 'service'])->name('services.show');
     Route::get('/data-client', [RoleWorkspaceController::class, 'clients'])->name('clients.index');
