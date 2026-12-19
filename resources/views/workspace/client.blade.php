@@ -31,7 +31,7 @@
                     <div class="small text-muted">{{ $file->original_name }}</div>
                 </div>
                 @php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
-                <a class="btn btn-sm btn-outline-primary" href="{{ route($workspaceRoute . '.files.preview', $file) }}" target="_blank" rel="noopener">
+                <a class="btn btn-sm btn-outline-primary" href="{{ route($workspaceRoute . '.files.preview', $file) }}" @if ($isPdf) data-pdf-preview data-pdf-preview-title="{{ $file->label }}" @endif>
                     <i class="fas {{ $isPdf ? 'fa-file-pdf' : 'fa-file-word' }} mr-1" aria-hidden="true"></i> {{ $isPdf ? 'Lihat PDF' : 'Unduh Word' }}
                 </a>
             </div>

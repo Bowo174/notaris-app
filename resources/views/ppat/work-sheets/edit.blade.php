@@ -79,14 +79,17 @@
  const root=document.getElementById('parties'), sheet=@json($sheet), old=@json(old('parties'));
  const existingFiles=sheet.files||[];
  const legacy=p=>!p?[]:(p.people||[p]);
- const rawInitial=old||sheet.parties||[{people:legacy(sheet.party_one)},{people:legacy(sheet.party_two)}];
+ const legacyInitial=[{people:legacy(sheet.party_one)},{people:legacy(sheet.party_two)}];
+ const isAjb=/\bAJB\b|AKTA\s+JUAL\s+BELI/i.test(sheet.service_name_snapshot||'');
+ const ajbInitial=isDeed&&isAjb?[{people:[{name:sheet.order?.seller_name||''}]},{people:[{name:sheet.order?.buyer_name||''}]}]:legacyInitial;
+ const rawInitial=old||sheet.parties||ajbInitial;
  const initial=isDeed?rawInitial:[{people:rawInitial.flatMap(group=>legacy(group))}];
  let partyCount=0,docCount=0,activePerson=null;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
  const fileUrl=id=>`${@json(url('/ppat/lembar-kerja/berkas'))}/${encodeURIComponent(id)}`;
  function addManagedFile(container,file,prepend=false){
   const item=document.createElement('div');item.className='border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between';item.dataset.fileId=file.id;
-  const info=document.createElement('a');info.className='mr-3';info.href=fileUrl(file.id);info.target='_blank';info.rel='noopener';
+  const info=document.createElement('a');info.className='mr-3';info.href=fileUrl(file.id);if(String(file.original_name||'').toLowerCase().endsWith('.pdf')){info.dataset.pdfPreview='';info.dataset.pdfPreviewTitle=file.label||file.original_name||'Pratinjau PDF'}else{info.target='_blank';info.rel='noopener'}
   const label=document.createElement('strong');label.className='d-block managed-file-label';label.textContent=file.label||'';
   const original=document.createElement('small');original.className='text-muted d-block managed-file-original';original.textContent=file.original_name||'';info.append(label,original);
   const actions=document.createElement('span');actions.className='btn-group btn-group-sm';

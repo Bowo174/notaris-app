@@ -105,6 +105,8 @@ class PpatOrderController extends Controller
             'client.phone' => ['required_if:client_mode,new', 'nullable', 'string', 'max:24'],
             'client.email' => ['nullable', 'email', 'max:255'],
             'client.address' => ['required_if:client_mode,new', 'nullable', 'string', 'max:5000'],
+            'seller_name' => ['nullable', 'string', 'max:255'],
+            'buyer_name' => ['nullable', 'string', 'max:255'],
             'has_other_process' => ['nullable', 'boolean'],
             'services' => ['nullable', 'required_without:extra_processes', 'array', 'min:1'],
             'services.*' => ['required', 'integer', 'distinct', Rule::exists('services', 'id')->where(fn ($query) => $query->where('service_type', 'PPAT'))],
@@ -139,6 +141,12 @@ class PpatOrderController extends Controller
         }
 
         $services = $this->selectedServices($validated['services'] ?? []);
+        $hasAjb = $this->servicesContainAjb($services);
+        if ($hasAjb && (blank($validated['seller_name'] ?? null) || blank($validated['buyer_name'] ?? null))) {
+            throw ValidationException::withMessages([
+                'seller_name' => 'Nama penjual dan pembeli wajib diisi untuk pemesanan AJB.',
+            ]);
+        }
         $extraProcesses = $validated['extra_processes'] ?? [];
         $primaryService = $services->first();
         $extraNames = collect($extraProcesses)->pluck('value')->all();
@@ -165,6 +173,8 @@ class PpatOrderController extends Controller
                 'client_phone_snapshot' => $client->phone,
                 'client_email_snapshot' => $client->email,
                 'client_address_snapshot' => $client->address,
+                'seller_name' => $this->servicesContainAjb($services) ? $validated['seller_name'] : null,
+                'buyer_name' => $this->servicesContainAjb($services) ? $validated['buyer_name'] : null,
                 'status' => 'Konsultasi',
                 'title' => $validated['title'],
                 'object_location' => $validated['object_location'] ?? null,
@@ -178,7 +188,7 @@ class PpatOrderController extends Controller
             $order->services()->sync($this->servicePivotData($services));
 
             foreach ($services as $service) {
-                $this->createProcessAndWorkSheet($order, 'Akta', $service->id, $service->name, $service->code);
+            $this->createProcessAndWorkSheet($order, 'Akta', $service->id, $service->name, $service->code);
             }
 
             foreach ($extraProcesses as $process) {
@@ -195,7 +205,7 @@ class PpatOrderController extends Controller
 
     public function update(Request $request, Order $order): JsonResponse
     {
-        $order->load(['client', 'service', 'services']);
+        $order->load(['client', 'service', 'services', 'processes']);
         abort_unless($this->isPpatOrder($order), 404);
 
         $this->normalizeOptionalClientEmail($request);
@@ -208,6 +218,8 @@ class PpatOrderController extends Controller
             'client.phone' => ['required', 'string', 'max:24'],
             'client.email' => ['nullable', 'email', 'max:255'],
             'client.address' => ['required', 'string', 'max:5000'],
+            'seller_name' => ['nullable', 'string', 'max:255'],
+            'buyer_name' => ['nullable', 'string', 'max:255'],
             'title' => ['required', 'string', 'max:255'],
             'object_location' => ['nullable', 'string', 'max:5000'],
             'related_parties' => ['nullable', 'string', 'max:5000'],
@@ -221,6 +233,13 @@ class PpatOrderController extends Controller
             'files.*.file.max' => 'Ukuran setiap berkas maksimal 10 MB.',
         ]);
 
+        $hasAjb = $order->processes->contains(fn (OrderProcess $process) => $this->nameIsAjb($process->name_snapshot));
+        if ($hasAjb && (blank($validated['seller_name'] ?? null) || blank($validated['buyer_name'] ?? null))) {
+            throw ValidationException::withMessages([
+                'seller_name' => 'Nama penjual dan pembeli wajib diisi untuk pemesanan AJB.',
+            ]);
+        }
+
         DB::transaction(function () use ($request, $order, $validated) {
             $client = $order->client;
             $client->update($validated['client']);
@@ -233,6 +252,8 @@ class PpatOrderController extends Controller
                 'client_phone_snapshot' => $client->phone,
                 'client_email_snapshot' => $client->email,
                 'client_address_snapshot' => $client->address,
+                'seller_name' => $order->processes->contains(fn (OrderProcess $process) => $this->nameIsAjb($process->name_snapshot)) ? ($validated['seller_name'] ?? null) : null,
+                'buyer_name' => $order->processes->contains(fn (OrderProcess $process) => $this->nameIsAjb($process->name_snapshot)) ? ($validated['buyer_name'] ?? null) : null,
                 'title' => $validated['title'],
                 'object_location' => $validated['object_location'] ?? null,
                 'related_parties' => $validated['related_parties'] ?? null,
@@ -426,12 +447,27 @@ class PpatOrderController extends Controller
             'code_snapshot' => $code,
         ]);
 
+        $isAjb = $type === 'Akta' && $this->nameIsAjb($name);
         $order->workSheets()->create([
             'order_process_id' => $process->id,
             'service_id' => $serviceId,
             'service_name_snapshot' => $name,
+            'parties' => $isAjb ? array_values(array_filter([
+                filled($order->seller_name) ? ['people' => [['name' => $order->seller_name]]] : null,
+                filled($order->buyer_name) ? ['people' => [['name' => $order->buyer_name]]] : null,
+            ])) : null,
             'completion_status' => 'Belum lengkap',
         ]);
+    }
+
+    private function servicesContainAjb(Collection $services): bool
+    {
+        return $services->contains(fn (Service $service) => $this->nameIsAjb($service->name) || $this->nameIsAjb($service->code));
+    }
+
+    private function nameIsAjb(?string $name): bool
+    {
+        return $name !== null && preg_match('/\bAJB\b|AKTA\s+JUAL\s+BELI/i', $name) === 1;
     }
 
     private function storeFiles(Request $request, Order $order): void

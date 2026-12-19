@@ -43,7 +43,7 @@
                                 <dt class="col-sm-4">Tempat / tanggal lahir</dt><dd class="col-sm-8">{{ trim(data_get($person, 'birth_place', data_get($person, 'birth_info', '')).' '.data_get($person, 'birth_date', '')) ?: '-' }}</dd>
                             @endif
                             <dt class="col-sm-4">Identitas</dt><dd class="col-sm-8">{{ data_get($person, 'identity') ?: '-' }}</dd><dt class="col-sm-4">Alamat</dt><dd class="col-sm-8">{{ data_get($person, 'address') ?: '-' }}</dd></dl>
-                            @foreach ($sheet->files->where('category', "party_{$partyIndex}_person_{$personIndex}") as $personFile)<a class="d-block small" href="{{ route('ppat.work-sheets.files.preview', $personFile) }}" target="_blank" rel="noopener">{{ $personFile->label }} · {{ $personFile->original_name }}</a>@endforeach
+                            @foreach ($sheet->files->where('category', "party_{$partyIndex}_person_{$personIndex}") as $personFile)@php($personFileIsPdf = strtolower(pathinfo($personFile->original_name, PATHINFO_EXTENSION)) === 'pdf')<a class="d-block small" href="{{ route('ppat.work-sheets.files.preview', $personFile) }}" @if ($personFileIsPdf) data-pdf-preview data-pdf-preview-title="{{ $personFile->label }}" @endif>{{ $personFile->label }} · {{ $personFile->original_name }}</a>@endforeach
                         </div>
                     @empty<p class="text-muted">Belum ada data pihak.</p>@endforelse
                 </section>
@@ -66,7 +66,8 @@
             <section class="bg-white border rounded shadow-sm p-4 mb-4">
                 <h2 class="h5 font-weight-bold text-gray-800 mb-3">Berkas lainnya</h2>
                 @forelse ($sheet->files->where('category', 'other') as $file)
-                    <a href="{{ route('ppat.work-sheets.files.preview', $file) }}" target="_blank" rel="noopener" class="d-flex flex-wrap justify-content-between border rounded p-3 mb-2 text-decoration-none">
+                    @php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
+                    <a href="{{ route('ppat.work-sheets.files.preview', $file) }}" @if ($isPdf) data-pdf-preview data-pdf-preview-title="{{ $file->label }}" @endif class="d-flex flex-wrap justify-content-between border rounded p-3 mb-2 text-decoration-none">
                         <span><strong class="d-block">{{ $file->label }}</strong><small class="text-muted">{{ $file->original_name }}</small></span>
                     </a>
                 @empty

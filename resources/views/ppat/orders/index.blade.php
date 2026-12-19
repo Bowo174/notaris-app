@@ -63,6 +63,7 @@
                         @endforeach
                     </div><small class="form-text text-muted">Jenis proses tidak dapat diubah setelah pemesanan dibuat.</small></div>
                     <div class="form-group"><label>Daftar proses</label><div id="edit-process-list" class="border rounded p-2"></div></div>
+                    <div id="edit-ajb-party-fields" class="border rounded p-3 mb-3 bg-light" hidden><div class="font-weight-bold mb-2">Para pihak AJB</div><div class="form-row mb-0"><div class="form-group col-md-6 mb-md-0"><label for="edit_seller_name">Nama Penjual</label><input id="edit_seller_name" name="seller_name" class="form-control" maxlength="255"></div><div class="form-group col-md-6 mb-0"><label for="edit_buyer_name">Nama Pembeli</label><input id="edit_buyer_name" name="buyer_name" class="form-control" maxlength="255"></div></div><small class="form-text text-muted mb-0">Nama ini dipakai pada Invoice dan sebagai nilai awal pihak di Lembar Kerja AJB.</small></div>
                     <div class="form-group"><label for="edit_order_title">Judul Pemesanan</label><input id="edit_order_title" name="title" class="form-control" maxlength="255" required></div>
                     <div class="form-group"><label for="edit_object_location">Informasi objek / lokasi</label><textarea id="edit_object_location" name="object_location" class="form-control" rows="2"></textarea></div>
                     <div class="form-group"><label for="edit_related_parties">Pihak lain yang terlibat</label><textarea id="edit_related_parties" name="related_parties" class="form-control" rows="2"></textarea></div>
@@ -162,13 +163,19 @@
                 setValue('title', row.title);
                 const processes = row.processes_data || [];
                 $('#edit-process-list').html(processes.map(process => `<div class="mb-1"><span class="badge badge-light border">${escaped(process.process_type)}</span> ${escaped(process.name)}</div>`).join('') || '<span class="text-muted">Belum ada proses.</span>');
+                const hasAjb = processes.some(process => /\bAJB\b|AKTA\s+JUAL\s+BELI/i.test(process.name || ''));
+                document.getElementById('edit-ajb-party-fields').hidden = !hasAjb;
+                setValue('seller_name', row.seller_name);
+                setValue('buyer_name', row.buyer_name);
+                form.elements.seller_name.required = hasAjb;
+                form.elements.buyer_name.required = hasAjb;
                 setValue('object_location', row.object_location);
                 setValue('related_parties', row.related_parties);
                 setValue('internal_notes', row.internal_notes);
                 const serviceIds = (row.service_ids || []).map(String);
                 form.querySelectorAll('.edit-order-service').forEach(input => { input.checked = serviceIds.includes(input.value); });
                 const files = row.order_files || [];
-                $('#editExistingFiles').html(files.map(file => `<div class="list-group-item d-flex flex-wrap align-items-center justify-content-between" data-file-id="${Number(file.id)}"><a class="mr-3" href="${@json(url('/ppat/berkas-pemesanan'))}/${Number(file.id)}" target="_blank" rel="noopener"><strong class="existing-file-label">${escaped(file.label)}</strong><span class="small text-muted d-block existing-file-original">${escaped(file.original_name)}</span></a><span class="order-actions"><button type="button" class="btn btn-sm btn-outline-primary js-rename-order-file" title="Ubah nama berkas" aria-label="Ubah nama berkas"><i class="fas fa-pen" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger js-delete-order-file" title="Hapus berkas" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button></span></div>`).join('') || '<div class="small text-muted">Belum ada berkas.</div>');
+                $('#editExistingFiles').html(files.map(file => { const isPdf = String(file.original_name || '').toLowerCase().endsWith('.pdf'); return `<div class="list-group-item d-flex flex-wrap align-items-center justify-content-between" data-file-id="${Number(file.id)}"><a class="mr-3" href="${@json(url('/ppat/berkas-pemesanan'))}/${Number(file.id)}" ${isPdf ? `data-pdf-preview data-pdf-preview-title="${escaped(file.label)}"` : ''}><strong class="existing-file-label">${escaped(file.label)}</strong><span class="small text-muted d-block existing-file-original">${escaped(file.original_name)}</span></a><span class="order-actions"><button type="button" class="btn btn-sm btn-outline-primary js-rename-order-file" title="Ubah nama berkas" aria-label="Ubah nama berkas"><i class="fas fa-pen" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger js-delete-order-file" title="Hapus berkas" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button></span></div>`; }).join('') || '<div class="small text-muted">Belum ada berkas.</div>');
                 modal.modal('show');
             });
 

@@ -358,9 +358,10 @@
                     setValue(`${key}[address]`, party.address);
                 });
                 const files = row.files || [];
-                $('#existingWorksheetFiles').html(files.map(file =>
-                    `<a class="list-group-item list-group-item-action" href="${@json(url('/ppat/lembar-kerja/berkas'))}/${file.id}" target="_blank" rel="noopener"><strong>${esc(file.label)}</strong><span class="small text-muted d-block">${esc(file.original_name)}</span></a>`
-                    ).join('') || '<div class="small text-muted">Belum ada berkas terunggah.</div>');
+                $('#existingWorksheetFiles').html(files.map(file => {
+                    const isPdf = String(file.original_name || '').toLowerCase().endsWith('.pdf');
+                    return `<a class="list-group-item list-group-item-action" href="${@json(url('/ppat/lembar-kerja/berkas'))}/${file.id}" ${isPdf ? `data-pdf-preview data-pdf-preview-title="${esc(file.label)}"` : 'target="_blank" rel="noopener"'}><strong>${esc(file.label)}</strong><span class="small text-muted d-block">${esc(file.original_name)}</span></a>`;
+                }).join('') || '<div class="small text-muted">Belum ada berkas terunggah.</div>');
                 modal.modal('show');
             });
 

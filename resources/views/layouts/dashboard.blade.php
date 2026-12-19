@@ -19,8 +19,15 @@
         .btn-primary:hover { background-color: #123d39; border-color: #123d39; }
         .sidebar-brand-text { font-size: .92rem; }
         #accordionSidebar, #content-wrapper { transition-duration: .28s; transition-timing-function: ease; }
+        .app-pdf-backdrop { position: fixed; inset: 0; z-index: 1089; background: rgba(0, 0, 0, .58); opacity: 0; visibility: hidden; transition: opacity .28s ease, visibility .28s ease; }
+        .app-pdf-backdrop.open { opacity: 1; visibility: visible; }
+        .app-pdf-drawer { position: fixed; z-index: 1090; top: 0; right: 0; width: min(940px, 94vw); height: 100vh; height: 100dvh; background: #fff; box-shadow: -10px 0 35px rgba(0, 0, 0, .24); transform: translateX(102%); transition: transform .3s ease; display: flex; flex-direction: column; }
+        .app-pdf-drawer.open { transform: translateX(0); }
+        .app-pdf-drawer-header { min-height: 64px; padding: .75rem 1rem; border-bottom: 1px solid #e3e6f0; display: flex; align-items: center; justify-content: space-between; }
+        .app-pdf-drawer iframe { border: 0; flex: 1; width: 100%; min-height: 0; background: #f8f9fc; }
+        body.app-pdf-open { overflow: hidden; }
         @media (prefers-reduced-motion: reduce) {
-            #accordionSidebar, #content-wrapper { transition: none !important; }
+            #accordionSidebar, #content-wrapper, .app-pdf-backdrop, .app-pdf-drawer { transition: none !important; }
         }
     </style>
     @stack('styles')
@@ -136,10 +143,70 @@
         </div>
     </div>
     <a class="scroll-to-top rounded" href="#page-top" aria-label="Kembali ke atas"><i class="fas fa-angle-up"></i></a>
+    <div class="app-pdf-backdrop" id="app-pdf-backdrop" aria-hidden="true"></div>
+    <aside class="app-pdf-drawer" id="app-pdf-drawer" role="dialog" aria-modal="true" aria-labelledby="app-pdf-title" aria-hidden="true">
+        <header class="app-pdf-drawer-header">
+            <h2 class="h6 mb-0 text-truncate" id="app-pdf-title">Pratinjau PDF</h2>
+            <button type="button" class="btn btn-sm btn-light ml-3" id="app-pdf-close" aria-label="Tutup pratinjau"><i class="fas fa-times" aria-hidden="true"></i></button>
+        </header>
+        <iframe id="app-pdf-frame" title="Pratinjau berkas PDF" src="about:blank"></iframe>
+    </aside>
     <script src="{{ asset('template_dashboard/vendor/jquery/jquery.min.js') }}"></script>
     <script src="{{ asset('template_dashboard/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ asset('template_dashboard/vendor/jquery-easing/jquery.easing.min.js') }}"></script>
     <script src="{{ asset('template_dashboard/js/sb-admin-2.min.js') }}"></script>
+    <script>
+        (() => {
+            const drawer = document.getElementById('app-pdf-drawer');
+            const backdrop = document.getElementById('app-pdf-backdrop');
+            const frame = document.getElementById('app-pdf-frame');
+            const title = document.getElementById('app-pdf-title');
+            const closeButton = document.getElementById('app-pdf-close');
+            let previousFocus = null;
+
+            function openPreview({ url, name, trigger }) {
+                if (!url) return;
+                previousFocus = trigger || document.activeElement;
+                title.textContent = name || 'Pratinjau PDF';
+                frame.src = url;
+                drawer.setAttribute('aria-hidden', 'false');
+                backdrop.setAttribute('aria-hidden', 'false');
+                document.body.classList.add('app-pdf-open');
+                requestAnimationFrame(() => {
+                    drawer.classList.add('open');
+                    backdrop.classList.add('open');
+                    closeButton.focus();
+                });
+            }
+
+            function closePreview() {
+                drawer.classList.remove('open');
+                backdrop.classList.remove('open');
+                drawer.setAttribute('aria-hidden', 'true');
+                backdrop.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('app-pdf-open');
+                frame.src = 'about:blank';
+                if (previousFocus?.isConnected) previousFocus.focus();
+            }
+
+            document.addEventListener('click', event => {
+                const trigger = event.target.closest('[data-pdf-preview], [data-pdf-preview-url]');
+                if (!trigger) return;
+                event.preventDefault();
+                openPreview({
+                    url: trigger.dataset.pdfPreviewUrl || trigger.href,
+                    name: trigger.dataset.pdfPreviewTitle || trigger.dataset.fileName || trigger.textContent.trim(),
+                    trigger,
+                });
+            });
+            window.addEventListener('app:pdf-preview', event => openPreview(event.detail || {}));
+            closeButton.addEventListener('click', closePreview);
+            backdrop.addEventListener('click', closePreview);
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && drawer.classList.contains('open')) closePreview();
+            });
+        })();
+    </script>
     @stack('scripts')
     <script>
         (function () {

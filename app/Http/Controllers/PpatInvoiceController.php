@@ -67,14 +67,16 @@ class PpatInvoiceController extends Controller
         if (Invoice::where('order_id', $order->id)->exists()) {
             throw ValidationException::withMessages(['order_id' => 'Pemesanan ini sudah memiliki invoice.']);
         }
+        $invoiceFields = $this->invoiceFields($data, $order);
+        $items = $this->invoiceLineItems($data['items'], $invoiceFields['transaction_type'], $invoiceFields['transaction_value']);
 
-        $invoice = DB::transaction(function () use ($data, $order) {
-            $invoice = Invoice::create($this->invoiceFields($data, $order) + [
+        $invoice = DB::transaction(function () use ($data, $order, $invoiceFields, $items) {
+            $invoice = Invoice::create($invoiceFields + [
                 'order_id' => $order->id,
                 'billing_order_id' => $order->id,
                 'invoice_number' => $this->newInvoiceNumber(),
             ]);
-            $this->replaceItems($invoice, $data['items']);
+            $this->replaceItems($invoice, $items);
 
             return $invoice;
         });
@@ -87,17 +89,19 @@ class PpatInvoiceController extends Controller
         $data = $this->validated($request, $invoice);
         $order = Order::with('processes')->findOrFail($data['order_id']);
         abort_unless($this->isPpatOrder($order), 404);
-        $newTotal = array_sum(array_column($this->calculateItems($data['items']), 'amount'));
+        $invoiceFields = $this->invoiceFields($data, $order);
+        $items = $this->invoiceLineItems($data['items'], $invoiceFields['transaction_type'], $invoiceFields['transaction_value']);
+        $newTotal = $invoiceFields['total_amount'];
         abort_if($invoice->payments()->sum('amount') > $newTotal, 422, 'Total invoice tidak boleh lebih kecil dari pembayaran yang sudah dicatat.');
 
-        DB::transaction(function () use ($invoice, $data, $order) {
-            $invoice->update(array_merge($this->invoiceFields($data, $order), [
+        DB::transaction(function () use ($invoice, $data, $order, $invoiceFields, $items) {
+            $invoice->update(array_merge($invoiceFields, [
                 'order_id' => $order->id,
                 'billing_order_id' => $invoice->billing_order_id,
                 'work_sheet_id' => $invoice->work_sheet_id,
                 'order_process_id' => $invoice->order_process_id,
             ]));
-            $this->replaceItems($invoice, $data['items']);
+            $this->replaceItems($invoice, $items);
         });
 
         return response()->json(['message' => 'Invoice berhasil diperbarui.']);
@@ -142,7 +146,9 @@ class PpatInvoiceController extends Controller
             'land_area' => ['required', 'integer', 'min:0', 'max:999999999'],
             'building_area' => ['required', 'integer', 'min:0', 'max:999999999'],
             'transaction_multiplier' => ['required', Rule::in([1, 2, '1', '2'])],
-            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'rounding_increment' => ['nullable', 'integer', Rule::in([100000, 500000, 1000000, 5000000, 10000000])],
+            'transaction_type' => ['required', Rule::in(['jual_beli', 'waris', 'lainnya'])],
+            'items' => ['required', 'array', 'min:1', 'max:52'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.price' => ['required', 'integer', 'min:0', 'max:999999999999'],
             'items.*.rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -157,24 +163,31 @@ class PpatInvoiceController extends Controller
         $landRate = (int) ($data['land_njop_rate'] ?? 0);
         $buildingRate = (int) ($data['building_njop_rate'] ?? 0);
         $multiplier = (int) $data['transaction_multiplier'];
-        $items = $this->calculateItems($data['items']);
+        $transactionValue = $this->invoiceTransactionValue(
+            $this->calculateTransactionValue($landRate, $land, $buildingRate, $building, $multiplier),
+            isset($data['rounding_increment']) ? (int) $data['rounding_increment'] : null,
+        );
+        $items = $this->calculateItems($this->invoiceLineItems($data['items'], $data['transaction_type'], $transactionValue));
+        $taxes = $this->calculateTaxes($data['transaction_type'], $transactionValue);
 
         return [
             'work_sheet_id' => null,
             'invoice_date' => $data['invoice_date'],
-            'seller_name' => null,
-            'buyer_name' => null,
+            'seller_name' => $order->seller_name,
+            'buyer_name' => $order->buyer_name,
             'transaction_name' => $order->processes->pluck('name_snapshot')->filter()->unique()->implode(', '),
             'certificate_number' => $order?->object_location,
             'land_area' => $land,
             'building_area' => $building,
             'land_njop_rate' => $landRate,
             'building_njop_rate' => $buildingRate,
-            'transaction_value' => $this->calculateTransactionValue($landRate, $land, $buildingRate, $building, $multiplier),
+            'rounding_increment' => $data['rounding_increment'] ?? null,
+            'transaction_value' => $transactionValue,
             'transaction_multiplier' => $multiplier,
+            'transaction_type' => $data['transaction_type'],
             'service_fee' => collect($items)->where('rate', null)->sum('amount'),
-            'pph_base' => 0, 'pph_rate' => 0, 'pph_amount' => 0,
-            'bphtb_base' => 0, 'bphtb_rate' => 0, 'bphtb_amount' => 0,
+            'pph_base' => $taxes['pph_base'], 'pph_rate' => $taxes['pph_rate'], 'pph_amount' => $taxes['pph_amount'],
+            'bphtb_base' => $taxes['bphtb_base'], 'bphtb_rate' => $taxes['bphtb_rate'], 'bphtb_amount' => $taxes['bphtb_amount'],
             'other_costs' => 0,
             'total_amount' => collect($items)->sum('amount'),
             'notes' => $order?->internal_notes,
@@ -186,6 +199,15 @@ class PpatInvoiceController extends Controller
         return ($landRate * $landArea + $buildingRate * $buildingArea) * $multiplier;
     }
 
+    private function invoiceTransactionValue(int $value, ?int $increment): int
+    {
+        if (! $increment || $value <= 0) {
+            return $value;
+        }
+
+        return (int) (ceil($value / $increment) * $increment);
+    }
+
     private function calculateItems(array $items): array
     {
         return collect($items)->map(function (array $item, int $position) {
@@ -195,6 +217,42 @@ class PpatInvoiceController extends Controller
             return ['position' => $position, 'description' => $item['description'], 'price' => $price, 'rate' => $rate,
                 'amount' => $rate === null ? $price : (int) round($price * $rate / 100), 'payer' => $item['payer']];
         })->all();
+    }
+
+    private function invoiceLineItems(array $items, string $transactionType, int $transactionValue): array
+    {
+        if ($transactionType !== 'jual_beli') {
+            return $items;
+        }
+
+        $items = collect($items)->reject(fn (array $item) => in_array($item['description'] ?? '', [
+            'PPh (Pajak Penjual)', 'BPHTB (Pajak Pembeli)',
+        ], true))->values()->all();
+        $taxes = $this->calculateTaxes($transactionType, $transactionValue);
+
+        $items[] = ['description' => 'PPh (Pajak Penjual)', 'price' => $taxes['pph_base'], 'rate' => $taxes['pph_rate'], 'payer' => 'penjual'];
+        $items[] = ['description' => 'BPHTB (Pajak Pembeli)', 'price' => $taxes['bphtb_base'], 'rate' => $taxes['bphtb_rate'], 'payer' => 'pembeli'];
+
+        return $items;
+    }
+
+    private function calculateTaxes(string $transactionType, int $transactionValue): array
+    {
+        if ($transactionType !== 'jual_beli') {
+            return ['pph_base' => 0, 'pph_rate' => 0, 'pph_amount' => 0, 'bphtb_base' => 0, 'bphtb_rate' => 0, 'bphtb_amount' => 0];
+        }
+
+        $pphBase = $transactionValue;
+        $bphtbBase = max(0, $transactionValue - 80_000_000);
+
+        return [
+            'pph_base' => $pphBase,
+            'pph_rate' => 2.5,
+            'pph_amount' => (int) round($pphBase * 2.5 / 100),
+            'bphtb_base' => $bphtbBase,
+            'bphtb_rate' => 5,
+            'bphtb_amount' => (int) round($bphtbBase * 5 / 100),
+        ];
     }
 
     private function replaceItems(Invoice $invoice, array $items): void

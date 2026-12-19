@@ -32,13 +32,28 @@
                     </div>
                     <h3 class="h6 font-weight-bold border-bottom pb-2 mt-2">Data Objek dan NJOP</h3>
                     <div class="form-row">
-                        <div class="form-group col-md-3"><label for="land-area">Luas tanah (m2)</label><input id="land-area" name="land_area" type="number" min="0" class="form-control" value="0" required></div>
-                        <div class="form-group col-md-3"><label for="building-area">Luas bangunan (m2)</label><input id="building-area" name="building_area" type="number" min="0" class="form-control" value="0" required></div>
+                        <div class="form-group col-md-6"><label for="land-area">Luas tanah (m2)</label><input id="land-area" name="land_area" type="number" min="0" class="form-control" value="0" required></div>
                         <div class="form-group col-md-6"><label for="land-rate">NJOP tanah / m² (Rp)</label><input id="land-rate" name="land_njop_rate" type="text" inputmode="numeric" autocomplete="off" class="form-control money-input" value="0"></div>
+                        <div class="form-group col-md-6"><label for="building-area">Luas bangunan (m2)</label><input id="building-area" name="building_area" type="number" min="0" class="form-control" value="0" required></div>
                         <div class="form-group col-md-6"><label for="building-rate">NJOP bangunan / m² (Rp)</label><input id="building-rate" name="building_njop_rate" type="text" inputmode="numeric" autocomplete="off" class="form-control money-input" value="0"></div>
                     </div>
-                    <fieldset class="form-group"><legend class="col-form-label pt-0">Perhitungan ZNT</legend><div class="btn-group btn-group-toggle" data-toggle="buttons"><label class="btn btn-outline-primary active"><input type="radio" name="transaction_multiplier" value="1" checked> ZNT x 1</label><label class="btn btn-outline-primary"><input type="radio" name="transaction_multiplier" value="2"> Non-ZNT x 2</label></div></fieldset>
-                    <div class="alert alert-light border d-flex justify-content-between mb-3"><span>Nilai transaksi otomatis</span><strong id="transaction-value">Rp 0</strong></div>
+                    <div class="bg-light border rounded p-3 mb-3">
+                        <div class="form-row align-items-end">
+                            <div class="form-group col-lg-4 mb-lg-0"><label for="transaction-type" class="font-weight-bold">Jenis transaksi</label><select id="transaction-type" name="transaction_type" class="form-control" required><option value="jual_beli">Jual Beli</option><option value="waris">Waris</option><option value="lainnya">Lain-lain</option></select></div>
+                            <fieldset class="form-group col-lg-8 mb-0"><legend class="col-form-label pt-0 font-weight-bold">Perhitungan ZNT</legend><div class="btn-group btn-group-toggle" data-toggle="buttons"><label class="btn btn-outline-primary active"><input type="radio" name="transaction_multiplier" value="1" checked> ZNT x 1</label><label class="btn btn-outline-primary"><input type="radio" name="transaction_multiplier" value="2"> Non-ZNT x 2</label></div></fieldset>
+                        </div>
+                        <input type="hidden" name="rounding_increment" value="">
+                        <div class="row align-items-end mt-3">
+                            <div class="col-lg-4 mb-3 mb-lg-0"><label class="small text-muted mb-1" for="transaction-value">Nilai transaksi otomatis</label><div class="h5 text-primary mb-0" id="transaction-value">Rp 0</div><small class="text-muted" id="transaction-rounding-note">Nilai hitungan dasar</small></div>
+                            <div class="col-sm-6 col-lg-4 mb-2 mb-sm-0"><label class="small text-muted mb-1" for="rounding-increment-choice">Pembulatan (opsional)</label><select id="rounding-increment-choice" class="form-control form-control-sm" aria-label="Kelipatan pembulatan"><option value="">Tanpa pembulatan</option><option value="100000">Kelipatan Rp100.000</option><option value="500000">Kelipatan Rp500.000</option><option value="1000000">Kelipatan Rp1.000.000</option><option value="5000000">Kelipatan Rp5.000.000</option><option value="10000000">Kelipatan Rp10.000.000</option></select></div>
+                            <div class="col-sm-6 col-lg-4"><button type="button" id="round-transaction" class="btn btn-primary btn-sm btn-block"><i class="fas fa-arrow-up mr-1" aria-hidden="true"></i>Bulatkan ke atas</button></div>
+                        </div>
+                    </div>
+                    <div id="tax-rule-notice" class="alert alert-info py-2 small mb-3 d-none">Perhitungan otomatis pajak saat ini tersedia untuk Jual Beli. Untuk jenis transaksi lain, pajak perlu ditambahkan manual sampai aturannya disiapkan.</div>
+                    <div class="form-row mb-3" id="automatic-tax-preview">
+                        <div class="col-md-6 mb-3 mb-md-0"><div class="card border-left-primary shadow-sm h-100"><div class="card-body py-3"><div class="small font-weight-bold text-primary text-uppercase mb-2">PPh ? Pajak Penjual</div><div class="small text-muted">Nilai transaksi ? 2,5%</div><div class="small">Dasar: <span id="pph-tax-base">Rp 0</span></div><div class="h5 font-weight-bold text-gray-800 mb-0" id="pph-tax-amount">Rp 0</div></div></div></div>
+                        <div class="col-md-6"><div class="card border-left-success shadow-sm h-100"><div class="card-body py-3"><div class="small font-weight-bold text-success text-uppercase mb-2">BPHTB ? Pajak Pembeli</div><div class="small text-muted">5% ? max(Nilai transaksi ? NPOPTKP Indramayu Rp80.000.000, 0)</div><div class="small">Dasar kena pajak: <span id="bphtb-tax-base">Rp 0</span></div><div class="h5 font-weight-bold text-gray-800 mb-0" id="bphtb-tax-amount">Rp 0</div></div></div></div>
+                    </div>
                     <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mt-2 mb-3"><h3 class="h6 font-weight-bold mb-0">Rincian Biaya</h3><button type="button" id="add-item" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Baris</button></div>
                     <div class="table-responsive"><table class="table table-sm table-bordered" id="items-table"><thead class="thead-light"><tr><th>Perihal</th><th>Harga / Dasar (Rp)</th><th>Tarif (%)</th><th>Jumlah (Rp)</th><th>Dibayar oleh</th><th></th></tr></thead><tbody></tbody></table></div>
                     <div class="border-top pt-3 text-right"><span class="text-muted mr-2">Total Invoice</span><strong class="h5 mb-0" id="invoice-total">Rp 0</strong></div>
@@ -120,21 +135,37 @@
                     row.querySelector('.item-rate').name = `items[${i}][rate]`;
                     row.querySelector('.item-payer').name = `items[${i}][payer]`;
                 });
-                document.getElementById('invoice-total').textContent = money(total);
                 const land = Number(form.elements.land_area.value || 0), building = Number(form.elements.building_area.value || 0);
                 const multiplier = Number(form.elements.transaction_multiplier.value || 1);
-                const transaction = (parseMoney(form.elements.land_njop_rate.value) * land + parseMoney(form.elements.building_njop_rate.value) * building) * multiplier;
+                const rawTransaction = (parseMoney(form.elements.land_njop_rate.value) * land + parseMoney(form.elements.building_njop_rate.value) * building) * multiplier;
+                const roundingIncrement = Number(form.elements.rounding_increment.value || 0);
+                const transaction = roundingIncrement > 0 && rawTransaction > 0 ? Math.ceil(rawTransaction / roundingIncrement) * roundingIncrement : rawTransaction;
                 document.getElementById('transaction-value').textContent = money(transaction);
+                document.getElementById('transaction-rounding-note').textContent = roundingIncrement > 0 ? `Dibulatkan ke atas kelipatan ${money(roundingIncrement)}` : 'Nilai hitungan dasar';
+                const jualBeli = form.elements.transaction_type.value === 'jual_beli';
+                const pph = jualBeli ? Math.round(transaction * 2.5 / 100) : 0;
+                const bphtbBase = jualBeli ? Math.max(0, transaction - 80000000) : 0;
+                const bphtb = jualBeli ? Math.round(bphtbBase * 5 / 100) : 0;
+                document.getElementById('pph-tax-base').textContent = money(jualBeli ? transaction : 0);
+                document.getElementById('pph-tax-amount').textContent = money(pph);
+                document.getElementById('bphtb-tax-base').textContent = money(bphtbBase);
+                document.getElementById('bphtb-tax-amount').textContent = money(bphtb);
+                document.getElementById('tax-rule-notice').classList.toggle('d-none', jualBeli);
+                document.getElementById('automatic-tax-preview').classList.toggle('opacity-50', !jualBeli);
+                document.getElementById('invoice-total').textContent = money(total + pph + bphtb);
             }
             function reset() {
                 form.reset(); tbody.replaceChildren(); addItem(); form.action = @json(route('ppat.invoices.store'));
                 document.getElementById('invoice-method').value = 'POST'; document.getElementById('invoice-date').value = @json(now()->format('Y-m-d'));
                 document.getElementById('invoice-errors').classList.add('d-none'); document.getElementById('payment-history').classList.add('d-none');
+                form.elements.transaction_type.value = 'jual_beli';
                 orderSelect.disabled = false;
                 orderSelect.value = '';
                 [...orderSelect.options].forEach(option => { if (option.dataset.invoiced === '1') { option.disabled = true; option.hidden = true; } });
                 form.elements.land_area.value = 0; form.elements.building_area.value = 0;
                 form.elements.transaction_multiplier.value = '1';
+                form.elements.rounding_increment.value = '';
+                document.getElementById('rounding-increment-choice').value = '';
                 document.querySelectorAll('.money-input').forEach(input => { input.value = moneyText(input.value); });
             }
             $('#add-invoice').on('click', () => { reset(); $('#invoice-modal-title').text('Buat Invoice'); modal.modal('show'); });
@@ -146,10 +177,31 @@
             });
             tbody.addEventListener('click', e => { if (e.target.closest('.remove-item')) { e.target.closest('tr').remove(); calculate(); } });
             document.getElementById('invoice-modal').addEventListener('input', event => {
-                if (['land_area', 'building_area', 'land_njop_rate', 'building_njop_rate'].includes(event.target.name)) calculate();
+                if (['land_area', 'building_area', 'land_njop_rate', 'building_njop_rate'].includes(event.target.name)) {
+                    form.elements.rounding_increment.value = '';
+                    document.getElementById('rounding-increment-choice').value = '';
+                    calculate();
+                }
             });
             document.getElementById('invoice-modal').addEventListener('change', event => {
-                if (event.target.name === 'transaction_multiplier') calculate();
+                if (event.target.name === 'transaction_multiplier') {
+                    form.elements.rounding_increment.value = '';
+                    document.getElementById('rounding-increment-choice').value = '';
+                    calculate();
+                } else if (event.target.name === 'transaction_type') calculate();
+            });
+            document.getElementById('rounding-increment-choice').addEventListener('change', () => {
+                form.elements.rounding_increment.value = '';
+                calculate();
+            });
+            document.getElementById('round-transaction').addEventListener('click', () => {
+                const increment = document.getElementById('rounding-increment-choice').value;
+                if (!increment) {
+                    Swal.fire({ icon: 'info', title: 'Pilih kelipatan pembulatan', text: 'Tentukan kelipatan pembulatan sebelum menerapkannya.' });
+                    return;
+                }
+                form.elements.rounding_increment.value = increment;
+                calculate();
             });
             $('#invoices-table').on('click', '.js-edit-invoice', function () {
                 const row = table.row($(this).closest('tr')).data(); if (!row) return;
@@ -159,13 +211,20 @@
                 const orderOption = [...orderSelect.options].find(option => option.value === String(orderId));
                 if (orderOption) { orderOption.hidden = false; orderOption.disabled = false; }
                 orderSelect.value = orderId || '';
-                for (const key of ['invoice_date','land_njop_rate','building_njop_rate','land_area','building_area','transaction_multiplier']) {
+                for (const key of ['invoice_date','land_njop_rate','building_njop_rate','land_area','building_area','transaction_multiplier','transaction_type']) {
                     if (form.elements[key]) form.elements[key].value = row[key] ?? '';
                 }
+                form.elements.transaction_type.value = row.transaction_type || 'jual_beli';
                 form.elements.invoice_date.value = String(row.invoice_date || '').slice(0, 10);
                 for (const key of ['land_njop_rate','building_njop_rate']) form.elements[key].value = moneyText(row[key] ?? 0);
+                const rawTransaction = (parseMoney(form.elements.land_njop_rate.value) * Number(form.elements.land_area.value || 0) + parseMoney(form.elements.building_njop_rate.value) * Number(form.elements.building_area.value || 0)) * Number(form.elements.transaction_multiplier.value || 1);
+                const roundingIncrement = row.rounding_increment || '';
+                form.elements.rounding_increment.value = roundingIncrement;
+                document.getElementById('rounding-increment-choice').value = roundingIncrement;
                 orderSelect.disabled = true;
-                tbody.replaceChildren(); (row.items || []).forEach(item => addItem(item));
+                tbody.replaceChildren();
+                const editableItems = (row.items || []).filter(item => form.elements.transaction_type.value !== 'jual_beli' || !['PPh (Pajak Penjual)', 'BPHTB (Pajak Pembeli)'].includes(item.description));
+                if (editableItems.length) editableItems.forEach(item => addItem(item)); else addItem();
                 const paid = Number(row.payments_sum_amount || (row.payments || []).reduce((n, p) => n + Number(p.amount), 0));
                 document.getElementById('payment-list').textContent = (row.payments || []).map(p => `${p.payment_date} · ${money(p.amount)}${p.note ? ' · ' + p.note : ''}`).join(' | ') || 'Belum ada pembayaran.';
                 const remaining = Math.max(0, Number(row.total_amount) - paid);
@@ -198,6 +257,26 @@
                     const selectedOrderId = form.elements.order_id.value;
                     const payload = new FormData(form);
                     payload.set('order_id', selectedOrderId);
+                    for (const [key] of [...payload.entries()]) if (key.startsWith('items[')) payload.delete(key);
+                    const manualItems = [...tbody.rows].map(row => ({
+                        description: row.querySelector('.item-description').value.trim(),
+                        price: parseMoney(row.querySelector('.item-price').value),
+                        rate: row.querySelector('.item-rate').value,
+                        payer: row.querySelector('.item-payer').value,
+                    })).filter(item => item.description);
+                    const appendItem = (index, item) => {
+                        payload.append(`items[${index}][description]`, item.description);
+                        payload.append(`items[${index}][price]`, String(item.price));
+                        payload.append(`items[${index}][rate]`, item.rate);
+                        payload.append(`items[${index}][payer]`, item.payer);
+                    };
+                    manualItems.forEach((item, index) => appendItem(index, item));
+                    if (form.elements.transaction_type.value === 'jual_beli') {
+                        const transaction = parseMoney(document.getElementById('transaction-value').textContent);
+                        const bphtbBase = Math.max(0, transaction - 80000000);
+                        appendItem(manualItems.length, { description: 'PPh (Pajak Penjual)', price: transaction, rate: '2.5', payer: 'penjual' });
+                        appendItem(manualItems.length + 1, { description: 'BPHTB (Pajak Pembeli)', price: bphtbBase, rate: '5', payer: 'pembeli' });
+                    }
                     form.querySelectorAll('.money-input[name]').forEach(input => payload.set(input.name, String(parseMoney(input.value))));
                     const response = await fetch(form.action, { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: payload });
                     const result = await response.json(); if (!response.ok) throw new Error(Object.values(result.errors || {}).flat().join(' · ') || result.message || 'Invoice gagal disimpan.');

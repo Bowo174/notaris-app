@@ -4,6 +4,58 @@
 
 @push('styles')
     <style>
+        #create-order-form .order-form-section {
+            border-color: #d7dde8 !important;
+            border-left: 4px solid #174a45 !important;
+            background: #fff;
+        }
+
+        #create-order-form label,
+        #create-order-form legend,
+        #create-order-form .custom-control-label {
+            color: #343a40;
+            font-weight: 600;
+        }
+
+        #create-order-form .form-control {
+            color: #252b33;
+            background-color: #f8fafc;
+            border-color: #b9c2d0;
+        }
+
+        #create-order-form .form-control::placeholder {
+            color: #687384;
+            opacity: 1;
+        }
+
+        #create-order-form .form-control:focus {
+            color: #212529;
+            background-color: #fff;
+            border-color: #4e73df;
+            box-shadow: 0 0 0 .18rem rgba(78, 115, 223, .16);
+        }
+
+        #create-order-form .form-text,
+        #create-order-form .text-muted {
+            color: #626c79 !important;
+        }
+
+        #service-options {
+            background: #f8fafc;
+            border-color: #b9c2d0 !important;
+        }
+
+        #service-options .service-option {
+            display: block;
+            margin: 0;
+            padding: .55rem .6rem .55rem 2rem;
+            border-bottom: 1px solid #e6eaf0;
+            border-radius: .25rem;
+        }
+
+        #service-options .service-option:last-child { border-bottom: 0; }
+        #service-options .service-option.is-selected { background: #eaf2f1; }
+
         .section-toggle .fa-chevron-up {
             transition: transform .2s ease;
         }
@@ -36,7 +88,7 @@
 
     <form id="create-order-form" method="POST" action="{{ route('ppat.orders.store') }}" enctype="multipart/form-data" novalidate>
         @csrf
-        <section class="bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
+        <section class="order-form-section bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
             <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold" type="button"
                     data-toggle="collapse" data-target="#client-section-fields" aria-expanded="true"
                     aria-controls="client-section-fields">Client / Pemohon <i class="fas fa-chevron-up ml-1"
@@ -104,7 +156,7 @@
             </div>
         </section>
 
-        <section class="bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
+        <section class="order-form-section bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
             <h2 class="h5 mb-3"><button class="section-toggle btn btn-link p-0 text-gray-800 font-weight-bold" type="button"
                     data-toggle="collapse" data-target="#order-section-fields" aria-expanded="true"
                     aria-controls="order-section-fields">Detail Pemesanan <i class="fas fa-chevron-up ml-1"
@@ -116,7 +168,7 @@
                     <div id="service-options" class="border rounded p-2" style="max-height: 240px; overflow-y: auto;">
                         @foreach ($services as $service)
                             <label class="custom-control custom-checkbox py-1 service-option"
-                                data-search="{{ strtolower($service->code . ' ' . $service->name) }}">
+                                data-search="{{ strtolower($service->code . ' ' . $service->name) }}" data-service-name="{{ $service->name }}">
                                 <input class="custom-control-input" type="checkbox" name="services[]" value="{{ $service->id }}"
                                     @checked(in_array((string) $service->id, array_map('strval', old('services', []))))>
                                 <span class="custom-control-label">{{ $service->code }} - {{ $service->name }}</span>
@@ -124,6 +176,14 @@
                         @endforeach
                     </div>
                     <small class="form-text text-muted">Pilih satu atau lebih jenis akta.</small>
+                </div>
+                <div id="ajb-party-fields" class="border rounded p-3 mb-3 bg-light" @if (!collect($services)->contains(fn ($service) => preg_match('/\bAJB\b|AKTA\s+JUAL\s+BELI/i', $service->name) === 1 && in_array((string) $service->id, array_map('strval', old('services', [])), true))) hidden @endif>
+                    <div class="font-weight-bold mb-2">Para pihak AJB</div>
+                    <div class="form-row mb-0">
+                        <div class="form-group col-md-6 mb-md-0"><label for="seller-name">Nama Penjual</label><input id="seller-name" name="seller_name" value="{{ old('seller_name') }}" class="form-control" maxlength="255" autocomplete="name"></div>
+                        <div class="form-group col-md-6 mb-0"><label for="buyer-name">Nama Pembeli</label><input id="buyer-name" name="buyer_name" value="{{ old('buyer_name') }}" class="form-control" maxlength="255" autocomplete="name"></div>
+                    </div>
+                    <small class="form-text text-muted mb-0">Data ini akan digunakan untuk Invoice dan mengisi awal pihak Penjual/Pembeli di Lembar Kerja AJB.</small>
                 </div>
                 <div class="custom-control custom-checkbox mb-3">
                     <input class="custom-control-input" type="checkbox" id="has_other_process" name="has_other_process"
@@ -190,7 +250,7 @@
             </div>
         </section>
 
-        <section class="bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
+        <section class="order-form-section bg-white border rounded shadow-sm p-3 p-md-4 mb-4">
             <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
                 <div>
                     <h2 class="h5 font-weight-bold text-gray-800 mb-1">Berkas Pendukung</h2>
@@ -221,9 +281,19 @@
             const hasOtherProcess = document.getElementById('has_other_process');
             const otherProcessFields = document.getElementById('other-process-fields');
             const serviceInputs = document.querySelectorAll('#service-options input[name="services[]"]');
+            const ajbPartyFields = document.getElementById('ajb-party-fields');
             const extraProcessList = document.getElementById('extra-process-list');
             let extraProcessIndex = {{ count($extraProcesses) }};
             let submitting = false;
+
+            function updateServiceSelection() {
+                serviceInputs.forEach((input) => input.closest('.service-option').classList.toggle('is-selected', input.checked));
+                const hasAjb = [...serviceInputs].some(input => input.checked && /\bAJB\b|AKTA\s+JUAL\s+BELI/i.test(input.closest('.service-option').dataset.serviceName || ''));
+                ajbPartyFields.hidden = !hasAjb;
+                ajbPartyFields.querySelectorAll('input').forEach(input => { input.required = hasAjb; input.disabled = !hasAjb; });
+            }
+            serviceInputs.forEach((input) => input.addEventListener('change', updateServiceSelection));
+            updateServiceSelection();
 
             nikInput.addEventListener('input', function () {
                 nikInput.value = nikInput.value.replace(/\D/g, '').slice(0, 16);

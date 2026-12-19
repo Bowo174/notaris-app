@@ -18,7 +18,6 @@
         #client-view-modal .modal-header,
         #client-view-modal .modal-footer { flex-shrink: 0; }
         #client-view-modal .modal-body { flex: 1 1 auto; min-height: 0; max-height: calc(100vh - 12rem); overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
-        #client-file-preview { width: 100%; height: min(68vh, 720px); border: 1px solid #e3e6f0; border-radius: .25rem; background: #f8f9fc; }
         #client-file-list .list-group-item { overflow-wrap: anywhere; }
         #client-modal .modal-content { height: 100%; max-height: 100%; overflow: hidden; }
         #client-form { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -31,7 +30,6 @@
             #client-view-modal .modal-dialog { width: calc(100vw - 1rem); height: calc(100vh - 1rem); height: calc(100dvh - 1rem); max-height: none; margin: .5rem auto; }
             #client-view-modal .modal-content { height: 100%; max-height: 100%; }
             #client-view-modal .modal-body { max-height: none; touch-action: pan-y; }
-            #client-file-preview { display: none !important; }
         }
     </style>
 @endpush
@@ -177,12 +175,8 @@
                         <section class="col-lg-7" aria-label="Berkas client">
                             <h3 class="h6 font-weight-bold text-gray-800 mb-3">Berkas Pendukung</h3>
                             <div id="client-file-list" class="list-group mb-3"></div>
-                            <a id="client-pdf-new-tab" class="btn btn-sm btn-outline-primary mb-3 d-none" href="#" target="_blank" rel="noopener">
-                                <i class="fas fa-external-link-alt mr-1" aria-hidden="true"></i> Buka berkas
-                            </a>
                             <div id="client-file-empty" class="border rounded text-center text-muted py-5">Belum ada berkas untuk ditampilkan.</div>
                             <div id="client-file-download-only" class="border rounded text-center text-muted py-4 d-none">Pratinjau Word tidak tersedia di browser. Gunakan tombol unduh berkas.</div>
-                            <iframe id="client-file-preview" class="d-none" title="Pratinjau berkas PDF"></iframe>
                         </section>
                     </div>
                 </div>
@@ -286,9 +280,11 @@
                 files.forEach(function (file) {
                     const row = $('<div class="d-flex align-items-center justify-content-between border rounded p-2 mb-2"></div>');
                     const info = $('<div class="mr-2"></div>');
-                    const link = $('<a target="_blank" rel="noopener"></a>')
+                    const isPdf = String(file.original_name || '').toLowerCase().endsWith('.pdf');
+                    const link = $(`<a${isPdf ? '' : ' target="_blank" rel="noopener"'}></a>`)
                         .attr('href', filesEndpoint + '/' + encodeURIComponent(file.id))
                         .text(file.label);
+                    if (isPdf) link.attr('data-pdf-preview', '').attr('data-pdf-preview-title', file.label || file.original_name);
                     info.append(link, $('<div class="small text-muted"></div>').text(file.original_name));
                     const remove = $('<button type="button" class="btn btn-sm btn-outline-danger" aria-label="Hapus berkas" title="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button>')
                         .on('click', function () {
@@ -326,8 +322,6 @@
             $('#client-modal').on('hidden.bs.modal', resetForm);
 
             $('#client-view-modal').on('hidden.bs.modal', function () {
-                $('#client-file-preview').attr('src', 'about:blank').addClass('d-none');
-                $('#client-pdf-new-tab').attr('href', '#').addClass('d-none');
                 $('#client-file-download-only').addClass('d-none');
                 $('#client-file-list').empty();
                 $('#client-file-empty').removeClass('d-none');
@@ -355,7 +349,6 @@
                     const fileList = $('#client-file-list').empty();
                     const files = client.files || [];
                     $('#client-file-empty').toggleClass('d-none', files.length > 0);
-                    $('#client-file-preview').attr('src', 'about:blank').toggleClass('d-none', files.length === 0);
                     $('#client-file-download-only').addClass('d-none');
 
                     files.forEach(function (file, index) {
@@ -367,11 +360,14 @@
                                 button.addClass('active');
                                 const fileUrl = filesEndpoint + '/' + encodeURIComponent(file.id);
                                 const isPdf = (file.original_name.split('.').pop() || '').toLowerCase() === 'pdf';
-                                $('#client-pdf-new-tab').attr('href', fileUrl)
-                                    .toggleClass('d-none', false)
-                                    .contents().last().replaceWith(isPdf ? ' Buka PDF di tab baru' : ' Unduh berkas Word');
-                                $('#client-file-preview').attr('src', isPdf ? fileUrl : 'about:blank').toggleClass('d-none', !isPdf);
                                 $('#client-file-download-only').toggleClass('d-none', isPdf);
+                                if (isPdf) {
+                                    window.dispatchEvent(new CustomEvent('app:pdf-preview', {
+                                        detail: { url: fileUrl, name: file.label || file.original_name, trigger: button[0] }
+                                    }));
+                                } else {
+                                    window.location.assign(fileUrl);
+                                }
                             });
 
                         fileList.append(button);

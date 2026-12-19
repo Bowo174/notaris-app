@@ -43,7 +43,7 @@
                     <div class="d-flex justify-content-between align-items-center border-bottom py-3">
                         <div><strong>{{ $file->label }}</strong><div class="small text-muted">{{ $file->original_name }} · {{ number_format($file->size / 1024, 0) }} KB</div></div>
                         @if (strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
-                            <button class="btn btn-sm btn-outline-primary ml-2 js-notaris-pdf-preview" type="button" data-preview-url="{{ route('notaris.orders.files.preview', $file) }}" data-file-name="{{ $file->label }}" aria-label="Pratinjau {{ $file->label }}" title="Pratinjau PDF"><i class="fas fa-eye" aria-hidden="true"></i></button>
+                            <button class="btn btn-sm btn-outline-primary ml-2" type="button" data-pdf-preview-url="{{ route('notaris.orders.files.preview', $file) }}" data-pdf-preview-title="{{ $file->label }}" aria-label="Pratinjau {{ $file->label }}" title="Pratinjau PDF"><i class="fas fa-eye" aria-hidden="true"></i></button>
                         @else
                             <a class="btn btn-sm btn-outline-secondary ml-2" href="{{ route('notaris.orders.files.preview', $file) }}" aria-label="Unduh {{ $file->label }}" title="Unduh berkas"><i class="fas fa-download" aria-hidden="true"></i></a>
                         @endif
@@ -52,70 +52,4 @@
             </section>
         </div>
     </div>
-    <div class="notaris-pdf-backdrop" id="notaris-pdf-backdrop" aria-hidden="true"></div>
-    <aside class="notaris-pdf-drawer" id="notaris-pdf-drawer" role="dialog" aria-modal="true" aria-labelledby="notaris-pdf-title" aria-hidden="true">
-        <header class="notaris-pdf-drawer-header">
-            <h2 class="h6 mb-0 text-truncate" id="notaris-pdf-title">Pratinjau PDF</h2>
-            <button type="button" class="btn btn-sm btn-light ml-3" id="notaris-pdf-close" aria-label="Tutup pratinjau"><i class="fas fa-times" aria-hidden="true"></i></button>
-        </header>
-        <iframe id="notaris-pdf-frame" title="Pratinjau berkas PDF" src="about:blank"></iframe>
-    </aside>
 @endsection
-
-@push('styles')
-<style>
-    .notaris-pdf-backdrop{position:fixed;inset:0;z-index:1040;background:rgba(0,0,0,.58);opacity:0;visibility:hidden;transition:opacity .28s ease,visibility .28s ease}
-    .notaris-pdf-backdrop.open{opacity:1;visibility:visible}
-    .notaris-pdf-drawer{position:fixed;z-index:1041;top:0;right:0;width:min(900px,92vw);height:100dvh;background:#fff;box-shadow:-10px 0 35px rgba(0,0,0,.22);transform:translateX(102%);transition:transform .3s ease;display:flex;flex-direction:column}
-    .notaris-pdf-drawer.open{transform:translateX(0)}
-    .notaris-pdf-drawer-header{min-height:64px;padding:.75rem 1rem;border-bottom:1px solid #e3e6f0;display:flex;align-items:center;justify-content:space-between}
-    .notaris-pdf-drawer iframe{border:0;flex:1;width:100%;min-height:0}
-    body.notaris-pdf-open{overflow:hidden}
-    @media(prefers-reduced-motion:reduce){.notaris-pdf-backdrop,.notaris-pdf-drawer{transition:none}}
-</style>
-@endpush
-
-@push('scripts')
-<script>
-    (() => {
-        const drawer = document.getElementById('notaris-pdf-drawer');
-        const backdrop = document.getElementById('notaris-pdf-backdrop');
-        const frame = document.getElementById('notaris-pdf-frame');
-        const title = document.getElementById('notaris-pdf-title');
-        const closeButton = document.getElementById('notaris-pdf-close');
-        let previousFocus = null;
-
-        function closePreview() {
-            drawer.classList.remove('open');
-            backdrop.classList.remove('open');
-            drawer.setAttribute('aria-hidden', 'true');
-            backdrop.setAttribute('aria-hidden', 'true');
-            document.body.classList.remove('notaris-pdf-open');
-            frame.src = 'about:blank';
-            previousFocus?.focus();
-        }
-
-        document.querySelectorAll('.js-notaris-pdf-preview').forEach(button => {
-            button.addEventListener('click', () => {
-                previousFocus = button;
-                title.textContent = button.dataset.fileName || 'Pratinjau PDF';
-                frame.src = button.dataset.previewUrl;
-                drawer.setAttribute('aria-hidden', 'false');
-                backdrop.setAttribute('aria-hidden', 'false');
-                document.body.classList.add('notaris-pdf-open');
-                requestAnimationFrame(() => {
-                    drawer.classList.add('open');
-                    backdrop.classList.add('open');
-                    closeButton.focus();
-                });
-            });
-        });
-
-        closeButton.addEventListener('click', closePreview);
-        backdrop.addEventListener('click', closePreview);
-        document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && drawer.classList.contains('open')) closePreview();
-        });
-    })();
-</script>
-@endpush

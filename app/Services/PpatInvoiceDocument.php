@@ -46,14 +46,30 @@ class PpatInvoiceDocument
             throw new RuntimeException('Struktur tabel template rincian biaya berubah.');
         }
 
-        $this->ensureSixColumnHeader($xpath, $tables->item(0));
+        $identityTable = $tables->item(0);
         $headerRows = $xpath->query('./w:tr', $tables->item(0));
         $headerValues = [[$invoice->seller_name ?: '-', $invoice->invoice_number], [$invoice->buyer_name ?: '-', $invoice->invoice_date->format('d/m/Y')], [$invoice->transaction_name, $invoice->certificate_number ?: '-']];
-        $this->removeTableBorders($xpath, $tables->item(0));
+        $firstRowCells = $xpath->query('./w:tc', $headerRows->item(0));
+        $headerColumnCount = $firstRowCells->length;
+        if ($headerColumnCount === 4) {
+            $this->ensureSixColumnHeader($xpath, $identityTable);
+            $headerColumnCount = 6;
+            $headerRows = $xpath->query('./w:tr', $identityTable);
+        } elseif (! in_array($headerColumnCount, [5, 6], true)) {
+            $zip->close(); @unlink($path);
+            throw new RuntimeException('Tabel identitas template harus memiliki lima atau enam kolom.');
+        }
+        $this->removeTableBorders($xpath, $identityTable);
         foreach ($headerValues as $rowIndex => [$left, $right]) {
             $cells = $xpath->query('./w:tc', $headerRows->item($rowIndex));
-            $this->setCell($xpath, $cells->item(2), $left);
-            $this->setCell($xpath, $cells->item(5), $right);
+            if ($headerColumnCount === 5) {
+                // Template terbaru menaruh tanda titik dua dan nilai dalam satu sel.
+                $this->setCell($xpath, $cells->item(2), ': '.($left ?: '-'));
+                $this->setCell($xpath, $cells->item(4), ': '.($right ?: '-'));
+            } else {
+                $this->setCell($xpath, $cells->item(2), $left ?: '-');
+                $this->setCell($xpath, $cells->item(5), $right ?: '-');
+            }
         }
 
         $detailTable = $tables->item(1);
