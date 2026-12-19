@@ -81,6 +81,7 @@ Route::middleware(['auth', 'role:PPAT'])->prefix('ppat')->name('ppat.')->group(f
     Route::patch('/pemesanan/{order}', [PpatOrderController::class, 'update'])->name('orders.update');
     Route::delete('/pemesanan/{order}', [PpatOrderController::class, 'destroy'])->name('orders.destroy');
     Route::patch('/pemesanan/{order}/status', [PpatOrderController::class, 'updateStatus'])->name('orders.status.update');
+    Route::patch('/pemesanan/{order}/requirements-status', [PpatOrderController::class, 'updateRequirementsStatus'])->name('orders.requirements-status.update');
     Route::get('/pemesanan/{order}/tanda-terima', [PpatOrderController::class, 'downloadReceipt'])->name('orders.receipt');
     Route::get('/pemesanan/{order}', [PpatOrderController::class, 'show'])->name('orders.show');
     Route::get('/berkas-pemesanan/{orderFile}', [PpatOrderController::class, 'previewFile'])->name('orders.files.preview');

@@ -320,6 +320,23 @@ class PpatOrderController extends Controller
         return back()->with('success', 'Status pemesanan berhasil diperbarui.');
     }
 
+    public function updateRequirementsStatus(Request $request, Order $order): JsonResponse
+    {
+        $order->load(['service', 'services']);
+        abort_unless($this->isPpatOrder($order), 404);
+
+        $validated = $request->validate([
+            'requirements_status' => ['required', Rule::in(['Lengkap', 'Belum lengkap'])],
+        ]);
+
+        $order->update(['requirements_status' => $validated['requirements_status']]);
+
+        return response()->json([
+            'message' => 'Status berkas persyaratan berhasil diperbarui.',
+            'requirements_status' => $order->requirements_status,
+        ]);
+    }
+
     public function previewFile(OrderFile $orderFile)
     {
         $orderFile->load('order.service');

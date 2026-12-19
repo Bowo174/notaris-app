@@ -16,7 +16,7 @@ class Order extends Model
         'service_code_snapshot', 'service_name_snapshot',
         'client_nik_snapshot', 'client_npwp_snapshot', 'client_type_snapshot', 'represented_party_snapshot',
         'client_phone_snapshot', 'client_email_snapshot', 'client_address_snapshot', 'seller_name', 'buyer_name', 'title',
-        'object_location', 'related_parties', 'internal_notes', 'status',
+        'object_location', 'related_parties', 'internal_notes', 'status', 'requirements_status',
     ];
 
     public function client(): BelongsTo

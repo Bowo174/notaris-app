@@ -69,7 +69,7 @@
                     <div class="form-group"><label for="edit_related_parties">Pihak lain yang terlibat</label><textarea id="edit_related_parties" name="related_parties" class="form-control" rows="2"></textarea></div>
                     <div class="form-group"><label for="edit_internal_notes">Catatan internal</label><textarea id="edit_internal_notes" name="internal_notes" class="form-control" rows="2"></textarea></div>
 
-                    <h3 class="h6 font-weight-bold border-bottom pb-2 mb-3">Berkas Pendukung</h3>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-3"><div><h3 class="h6 font-weight-bold mb-1">Berkas Persyaratan</h3><span id="editRequirementsStatusBadge" class="badge badge-warning">Belum lengkap</span></div><button type="button" id="toggleEditRequirementsStatus" class="btn btn-sm btn-outline-success"><i class="fas fa-check mr-1" aria-hidden="true"></i>Tandai lengkap</button></div>
                     <div id="editExistingFiles" class="list-group mb-3"></div>
                     <div id="editNewFiles"></div>
                     <button type="button" class="btn btn-sm btn-outline-primary" id="addEditOrderFile"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah berkas</button>
@@ -132,7 +132,37 @@
             const table = $('#orders-table').DataTable();
             const modal = $('#editOrderModal');
             const form = document.getElementById('editOrderForm');
+            const editRequirementsButton = document.getElementById('toggleEditRequirementsStatus');
+            const editRequirementsBadge = document.getElementById('editRequirementsStatusBadge');
             let editFileIndex = 0;
+
+            function renderEditRequirementsStatus(status) {
+                editRequirementsBadge.textContent = status;
+                editRequirementsBadge.className = `badge ${status === 'Lengkap' ? 'badge-success' : 'badge-warning'}`;
+                editRequirementsButton.className = `btn btn-sm ${status === 'Lengkap' ? 'btn-outline-warning' : 'btn-outline-success'}`;
+                editRequirementsButton.innerHTML = `<i class="fas ${status === 'Lengkap' ? 'fa-undo' : 'fa-check'} mr-1" aria-hidden="true"></i>${status === 'Lengkap' ? 'Tandai belum lengkap' : 'Tandai lengkap'}`;
+            }
+
+            editRequirementsButton.addEventListener('click', async function () {
+                const button = this;
+                const nextStatus = editRequirementsBadge.textContent === 'Lengkap' ? 'Belum lengkap' : 'Lengkap';
+                button.disabled = true;
+                try {
+                    const response = await fetch(`${@json(url('/ppat/pemesanan'))}/${button.dataset.orderId}/requirements-status`, {
+                        method: 'PATCH',
+                        headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                        body: JSON.stringify({ requirements_status: nextStatus }),
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.message || Object.values(result.errors || {}).flat().join(' · ') || 'Status persyaratan gagal diperbarui.');
+                    renderEditRequirementsStatus(result.requirements_status);
+                    Swal.fire({ icon: 'success', title: 'Status diperbarui', text: result.message, timer: 1400, showConfirmButton: false });
+                } catch (error) {
+                    Swal.fire({ icon: 'error', title: 'Gagal', text: error.message });
+                } finally {
+                    button.disabled = false;
+                }
+            });
 
             form.elements['client[nik]'].addEventListener('input', function () {
                 this.value = this.value.replace(/\D/g, '').slice(0, 16);
@@ -148,6 +178,8 @@
                 const row = table.row($(this).closest('tr')).data();
                 if (!row) return;
                 form.action = @json(url('/ppat/pemesanan')) + '/' + row.id;
+                editRequirementsButton.dataset.orderId = row.id;
+                renderEditRequirementsStatus(row.requirements_status || 'Belum lengkap');
                 form.reset();
                 $('#editOrderReference').text(`${row.order_code || ''} · ${row.title || ''}`);
                 $('#editOrderErrors').addClass('d-none').empty();

@@ -12,7 +12,7 @@
         <div class="col-lg-6 mb-4"><section class="bg-white border rounded shadow-sm p-4 h-100"><h2 class="h5 font-weight-bold mb-3">Detail Pemesanan</h2><dl class="row mb-0"><dt class="col-sm-4">Proses</dt><dd class="col-sm-8">@forelse ($order->processes as $process)<div><span class="badge badge-light border">{{ $process->process_type }}</span> {{ $process->name_snapshot }}</div>@empty{{ $order->service_name_snapshot ?: '-' }}@endforelse</dd>@if ($order->seller_name || $order->buyer_name)<dt class="col-sm-4">Nama Penjual</dt><dd class="col-sm-8">{{ $order->seller_name ?: '-' }}</dd><dt class="col-sm-4">Nama Pembeli</dt><dd class="col-sm-8">{{ $order->buyer_name ?: '-' }}</dd>@endif<dt class="col-sm-4">Judul Pemesanan</dt><dd class="col-sm-8">{{ $order->title }}</dd><dt class="col-sm-4">Objek / lokasi</dt><dd class="col-sm-8">{!! $order->object_location ? nl2br(e($order->object_location)) : '-' !!}</dd><dt class="col-sm-4">Pihak terkait</dt><dd class="col-sm-8">{!! $order->related_parties ? nl2br(e($order->related_parties)) : '-' !!}</dd><dt class="col-sm-4">Catatan internal</dt><dd class="col-sm-8">{!! $order->internal_notes ? nl2br(e($order->internal_notes)) : '-' !!}</dd></dl></section></div>
     </div>
 
-    <section class="bg-white border rounded shadow-sm"><div class="p-4 border-bottom"><h2 class="h5 font-weight-bold mb-0">Berkas Pendukung</h2></div>
+    <section class="bg-white border rounded shadow-sm"><div class="p-4 border-bottom d-flex flex-wrap justify-content-between align-items-center"><div><h2 class="h5 font-weight-bold mb-1">Berkas Persyaratan</h2><span id="requirements-status-badge" class="badge {{ $order->requirements_status === 'Lengkap' ? 'badge-success' : 'badge-warning' }}" data-status="{{ $order->requirements_status }}">{{ $order->requirements_status }}</span></div><button type="button" id="toggle-requirements-status" class="btn btn-sm {{ $order->requirements_status === 'Lengkap' ? 'btn-outline-warning' : 'btn-outline-success' }}" data-order-id="{{ $order->id }}"><i class="fas {{ $order->requirements_status === 'Lengkap' ? 'fa-undo' : 'fa-check' }} mr-1" aria-hidden="true"></i>{{ $order->requirements_status === 'Lengkap' ? 'Tandai belum lengkap' : 'Tandai lengkap' }}</button></div>
         @forelse ($order->files as $file)
             @php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
             <div class="d-flex flex-wrap align-items-center justify-content-between p-3 border-bottom" data-order-file-id="{{ $file->id }}">
@@ -26,6 +26,32 @@
 @push('scripts')
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
+        document.getElementById('toggle-requirements-status').addEventListener('click', async function () {
+            const button = this;
+            const badge = document.getElementById('requirements-status-badge');
+            const nextStatus = badge.dataset.status === 'Lengkap' ? 'Belum lengkap' : 'Lengkap';
+            button.disabled = true;
+            try {
+                const response = await fetch(`${@json(url('/ppat/pemesanan'))}/${button.dataset.orderId}/requirements-status`, {
+                    method: 'PATCH',
+                    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                    body: JSON.stringify({ requirements_status: nextStatus }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || Object.values(result.errors || {}).flat().join(' · ') || 'Status persyaratan gagal diperbarui.');
+                badge.dataset.status = result.requirements_status;
+                badge.textContent = result.requirements_status;
+                badge.className = `badge ${result.requirements_status === 'Lengkap' ? 'badge-success' : 'badge-warning'}`;
+                button.className = `btn btn-sm ${result.requirements_status === 'Lengkap' ? 'btn-outline-warning' : 'btn-outline-success'}`;
+                button.innerHTML = `<i class="fas ${result.requirements_status === 'Lengkap' ? 'fa-undo' : 'fa-check'} mr-1" aria-hidden="true"></i>${result.requirements_status === 'Lengkap' ? 'Tandai belum lengkap' : 'Tandai lengkap'}`;
+                Swal.fire({ icon: 'success', title: 'Status diperbarui', text: result.message, timer: 1400, showConfirmButton: false });
+            } catch (error) {
+                Swal.fire({ icon: 'error', title: 'Gagal', text: error.message });
+            } finally {
+                button.disabled = false;
+            }
+        });
+
         document.addEventListener('click', async event => {
             const rename = event.target.closest('.js-rename-order-file');
             const remove = event.target.closest('.js-delete-order-file');
