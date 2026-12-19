@@ -31,7 +31,7 @@ class PpatWorkSheetController extends Controller
         abort_unless(in_array($processType, ['Akta', 'Non-Akta'], true), 404);
 
         $query = WorkSheet::query()
-            ->with(['order.service', 'order.client', 'service', 'orderProcess'])
+            ->with(['order.service', 'order.client', 'order.invoices', 'service', 'orderProcess'])
             ->orderByDesc('work_sheets.id')
             ->where(function ($sheets) {
                 $sheets->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
@@ -57,6 +57,7 @@ class PpatWorkSheetController extends Controller
                 ->addColumn('party_two_name', fn (WorkSheet $sheet) => $this->partyNames($sheet->parties[1] ?? $sheet->party_two))
                 ->addColumn('party_names', fn (WorkSheet $sheet) => $this->allPartyNames($sheet))
                 ->addColumn('certificate_display', fn (WorkSheet $sheet) => $sheet->certificate_details ?: '-')
+                ->addColumn('invoice_data', fn (WorkSheet $sheet) => $this->invoiceDataFor($sheet))
                 ->addColumn('completion_status', fn (WorkSheet $sheet) => $sheet->completion_status ?: 'Belum lengkap')
                 ->addColumn('pph_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->pph_amount, $sheet->pph_date))
                 ->addColumn('bphtb_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->bphtb_amount, $sheet->bphtb_date))
@@ -157,8 +158,9 @@ class PpatWorkSheetController extends Controller
 
     public function show(WorkSheet $workSheet): View
     {
-        $workSheet->load(['order.service', 'order.client', 'order.creator', 'service', 'files', 'orderProcess']);
+        $workSheet->load(['order.service', 'order.client', 'order.creator', 'order.invoices', 'service', 'files', 'orderProcess']);
         abort_unless($this->isPpatSheet($workSheet), 404);
+        $invoiceData = $this->invoiceDataFor($workSheet);
         $isDeed = ($workSheet->orderProcess?->process_type ?: 'Akta') === 'Akta';
         $partyGroups = $workSheet->parties ?: array_values(array_filter([
             ['people' => isset($workSheet->party_one['people']) ? $workSheet->party_one['people'] : ($workSheet->party_one ? [$workSheet->party_one] : [])],
@@ -172,6 +174,7 @@ class PpatWorkSheetController extends Controller
             'role' => 'PPAT',
             'dashboardRoute' => 'ppat.dashboard',
             'sheet' => $workSheet,
+            'invoiceData' => $invoiceData,
             'isDeed' => $isDeed,
             'partyGroups' => $partyGroups,
         ]);
@@ -179,8 +182,9 @@ class PpatWorkSheetController extends Controller
 
     public function edit(WorkSheet $workSheet): View
     {
-        $workSheet->load(['order.service', 'order.client', 'service', 'files', 'orderProcess']);
+        $workSheet->load(['order.service', 'order.client', 'order.invoices', 'service', 'files', 'orderProcess']);
         abort_unless($this->isPpatSheet($workSheet), 404);
+        $invoiceData = $this->invoiceDataFor($workSheet);
         $usedServiceIds = $workSheet->order->services()->pluck('services.id')
             ->reject(fn ($id) => (int) $id === (int) $workSheet->service_id)
             ->all();
@@ -189,6 +193,7 @@ class PpatWorkSheetController extends Controller
             'role' => 'PPAT',
             'dashboardRoute' => 'ppat.dashboard',
             'sheet' => $workSheet,
+            'invoiceData' => $invoiceData,
             'services' => Service::query()->where('service_type', 'PPAT')
                 ->whereNotIn('id', $usedServiceIds)->orderBy('name')->get(['id', 'code', 'name']),
             'processType' => $workSheet->orderProcess?->process_type ?: 'Akta',
@@ -232,7 +237,7 @@ class PpatWorkSheetController extends Controller
 
     public function update(Request $request, WorkSheet $workSheet): RedirectResponse|JsonResponse
     {
-        $workSheet->load(['order.service', 'order.services', 'service', 'orderProcess']);
+        $workSheet->load(['order.service', 'order.services', 'order.invoices', 'service', 'orderProcess']);
         abort_unless($this->isPpatSheet($workSheet), 404);
         $processType = $workSheet->orderProcess?->process_type ?: 'Akta';
         $isDeed = $processType === 'Akta';
@@ -317,8 +322,9 @@ class PpatWorkSheetController extends Controller
         $nextServiceName = $isDeed
             ? ($nextService?->name ?? $validated['custom_service_name'])
             : $validated['process_request'];
+        $invoiceData = $this->invoiceDataFor($workSheet);
         $previousDate = $workSheet->deed_date?->format('Y-m-d');
-        DB::transaction(function () use ($workSheet, $validated, $nextService, $nextServiceId, $nextServiceName, $isDeed) {
+        DB::transaction(function () use ($workSheet, $validated, $nextService, $nextServiceId, $nextServiceName, $isDeed, $invoiceData) {
             $order = $workSheet->order;
             $previousServiceId = $workSheet->service_id;
 
@@ -367,9 +373,9 @@ class PpatWorkSheetController extends Controller
                 'party_two' => null,
                 'certificate_details' => $validated['certificate_details'] ?? null,
                 'land_location' => $validated['land_location'] ?? null,
-                'land_area' => $validated['land_area'] ?? null,
-                'building_area' => $validated['building_area'] ?? null,
-                'transaction_value' => $validated['transaction_value'] ?? null,
+                'land_area' => $invoiceData['has_invoice'] ? $invoiceData['land_area'] : ($validated['land_area'] ?? null),
+                'building_area' => $invoiceData['has_invoice'] ? $invoiceData['building_area'] : ($validated['building_area'] ?? null),
+                'transaction_value' => $invoiceData['has_invoice'] ? $invoiceData['transaction_value'] : ($validated['transaction_value'] ?? null),
                 'pbb_amount' => $validated['pbb_amount'] ?? null,
                 'bphtb_amount' => $validated['bphtb_amount'] ?? null,
                 'bphtb_date' => $validated['bphtb_date'] ?? null,
@@ -624,6 +630,22 @@ class PpatWorkSheetController extends Controller
         }
 
         return implode(' · ', $parts);
+    }
+
+    private function invoiceDataFor(WorkSheet $workSheet): array
+    {
+        $order = $workSheet->order;
+        $invoice = $order?->invoices?->first(fn ($invoice) => (int) $invoice->billing_order_id === (int) $order->id)
+            ?? $order?->invoices?->first();
+
+        return [
+            'has_invoice' => $invoice !== null,
+            'land_area' => $invoice?->land_area,
+            'building_area' => $invoice?->building_area,
+            'land_njop_rate' => $invoice?->land_njop_rate,
+            'building_njop_rate' => $invoice?->building_njop_rate,
+            'transaction_value' => $invoice?->transaction_value,
+        ];
     }
 
     private function isPpatSheet(WorkSheet $workSheet): bool

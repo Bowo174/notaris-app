@@ -54,9 +54,10 @@
                 <dl class="row mb-0">
                     <dt class="col-sm-4">Data sertipikat</dt><dd class="col-sm-8">{!! $sheet->certificate_details ? nl2br(e($sheet->certificate_details)) : '-' !!}</dd>
                     <dt class="col-sm-4">Letak Tanah dan Bangunan</dt><dd class="col-sm-8">{!! $sheet->land_location ? nl2br(e($sheet->land_location)) : '-' !!}</dd>
-                    <dt class="col-sm-4">Luas Tanah</dt><dd class="col-sm-8">{{ $sheet->land_area ?: '-' }}</dd>
-                    <dt class="col-sm-4">Luas Bangunan (BGN)</dt><dd class="col-sm-8">{{ $sheet->building_area ?: '-' }}</dd>
-                    <dt class="col-sm-4">Nilai transaksi</dt><dd class="col-sm-8">{{ $sheet->transaction_value === null ? '-' : 'Rp '.number_format($sheet->transaction_value, 0, ',', '.') }}</dd>
+                    <dt class="col-sm-4">Luas Tanah</dt><dd class="col-sm-8">{{ $invoiceData['has_invoice'] ? ($invoiceData['land_area'] ?: '-') : ($sheet->land_area ?: '-') }}</dd>
+                    <dt class="col-sm-4">Luas Bangunan (BGN)</dt><dd class="col-sm-8">{{ $invoiceData['has_invoice'] ? ($invoiceData['building_area'] ?: '-') : ($sheet->building_area ?: '-') }}</dd>
+                    @if ($invoiceData['has_invoice'])<dt class="col-sm-4">NJOP Tanah / m²</dt><dd class="col-sm-8">Rp {{ number_format((int) $invoiceData['land_njop_rate'], 0, ',', '.') }}</dd><dt class="col-sm-4">NJOP Bangunan / m²</dt><dd class="col-sm-8">Rp {{ number_format((int) $invoiceData['building_njop_rate'], 0, ',', '.') }}</dd>@endif
+                    <dt class="col-sm-4">Nilai transaksi</dt><dd class="col-sm-8">{{ $invoiceData['has_invoice'] ? 'Rp '.number_format((int) $invoiceData['transaction_value'], 0, ',', '.') : ($sheet->transaction_value === null ? '-' : 'Rp '.number_format($sheet->transaction_value, 0, ',', '.')) }}</dd>
                     <dt class="col-sm-4">Nomor PBB</dt><dd class="col-sm-8">{{ $sheet->pbb_amount ?: '-' }}</dd>
                     <dt class="col-sm-4">Tanggal BPHTB</dt><dd class="col-sm-8">{{ $sheet->bphtb_date?->format('d/m/Y') ?: '-' }}</dd><dt class="col-sm-4">BPHTB</dt><dd class="col-sm-8">{{ $sheet->bphtb_amount === null ? '-' : 'Rp '.number_format($sheet->bphtb_amount, 0, ',', '.') }}</dd>
                     <dt class="col-sm-4">Tanggal PPh</dt><dd class="col-sm-8">{{ $sheet->pph_date?->format('d/m/Y') ?: '-' }}</dd><dt class="col-sm-4">PPh</dt><dd class="col-sm-8">{{ $sheet->pph_amount === null ? '-' : 'Rp '.number_format($sheet->pph_amount, 0, ',', '.') }}</dd>

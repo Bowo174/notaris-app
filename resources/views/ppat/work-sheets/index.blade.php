@@ -173,9 +173,16 @@
                         <textarea id="certificate_details" name="certificate_details" class="form-control" rows="3"
                             placeholder="Nomor, jenis hak, lokasi, luas, dan keterangan lain"></textarea>
                     </div>
-                    <div class="form-group"><label for="transaction_value">Nilai transaksi (Rp)</label><input
-                            id="transaction_value" name="transaction_value" type="number" min="0"
-                            step="1" class="form-control"></div>
+                    <div id="worksheet-invoice-source" class="alert alert-info py-2 d-none">Luas, NJOP, dan nilai transaksi diambil dari Invoice pemesanan ini.</div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6"><label for="land_area">Luas Tanah (m²)</label><input id="land_area" name="land_area" type="number" min="0" step="any" class="form-control"></div>
+                        <div class="form-group col-md-6"><label for="building_area">Luas Bangunan (m²)</label><input id="building_area" name="building_area" type="number" min="0" step="any" class="form-control"></div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6"><label for="land_njop_rate">NJOP Tanah / m² (Rp)</label><input id="land_njop_rate" class="form-control" readonly></div>
+                        <div class="form-group col-md-6"><label for="building_njop_rate">NJOP Bangunan / m² (Rp)</label><input id="building_njop_rate" class="form-control" readonly></div>
+                    </div>
+                    <div class="form-group"><label for="transaction_value">Nilai transaksi (Rp)</label><input id="transaction_value" name="transaction_value" type="number" min="0" step="1" class="form-control"></div>
 
                     <h3 class="h6 font-weight-bold worksheet-section-title">Pajak</h3>
                     <div class="form-row">
@@ -347,8 +354,23 @@
                 setValue('deed_date', row.deed_date ? String(row.deed_date).slice(0, 10) : '');
                 setValue('deed_number', row.deed_number);
                 setValue('certificate_details', row.certificate_details);
-                ['transaction_value', 'pbb_amount', 'bphtb_amount', 'pph_amount'].forEach(key => setValue(
-                    key, row[key]));
+                const invoiceData = row.invoice_data || {};
+                const hasInvoice = Boolean(invoiceData.has_invoice);
+                document.getElementById('worksheet-invoice-source').classList.toggle('d-none', !hasInvoice);
+                ['land_area', 'building_area'].forEach(key => {
+                    const field = form.elements[key];
+                    field.readOnly = hasInvoice;
+                    setValue(key, hasInvoice ? invoiceData[key] : row[key]);
+                });
+                ['land_njop_rate', 'building_njop_rate'].forEach(key => {
+                    const value = invoiceData[key];
+                    document.getElementById(key).value = hasInvoice && value != null
+                        ? new Intl.NumberFormat('id-ID').format(value)
+                        : '';
+                });
+                form.elements.transaction_value.readOnly = hasInvoice;
+                setValue('transaction_value', hasInvoice ? invoiceData.transaction_value : row.transaction_value);
+                ['pbb_amount', 'bphtb_amount', 'pph_amount'].forEach(key => setValue(key, row[key]));
                 ['party_one', 'party_two'].forEach((key) => {
                     const party = row[key] || {};
                     setValue(`${key}[type]`, party.type);
