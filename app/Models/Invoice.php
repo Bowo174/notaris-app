@@ -12,12 +12,12 @@ class Invoice extends Model
         'order_id', 'billing_order_id', 'order_process_id', 'work_sheet_id', 'invoice_number', 'invoice_date', 'service_fee', 'pph_base', 'pph_rate',
         'pph_amount', 'bphtb_base', 'bphtb_rate', 'bphtb_amount', 'other_costs', 'total_amount', 'notes',
         'seller_name', 'buyer_name', 'transaction_name', 'certificate_number', 'land_area', 'building_area',
-        'land_njop_rate', 'building_njop_rate', 'transaction_value', 'transaction_multiplier', 'rounding_increment', 'transaction_type',
+        'land_njop_rate', 'building_njop_rate', 'transaction_value', 'transaction_value_override', 'transaction_multiplier', 'rounding_increment', 'transaction_type',
     ];
 
     protected function casts(): array
     {
-        return ['invoice_date' => 'date', 'rounding_increment' => 'integer'];
+        return ['invoice_date' => 'date', 'rounding_increment' => 'integer', 'transaction_value_override' => 'integer'];
     }
 
     public function order(): BelongsTo

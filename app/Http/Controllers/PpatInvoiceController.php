@@ -147,6 +147,7 @@ class PpatInvoiceController extends Controller
             'building_area' => ['required', 'integer', 'min:0', 'max:999999999'],
             'transaction_multiplier' => ['required', Rule::in([1, 2, '1', '2'])],
             'rounding_increment' => ['nullable', 'integer', Rule::in([100000, 500000, 1000000, 5000000, 10000000])],
+            'transaction_value_override' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             'transaction_type' => ['required', Rule::in(['jual_beli', 'waris', 'lainnya'])],
             'items' => ['required', 'array', 'min:1', 'max:52'],
             'items.*.description' => ['required', 'string', 'max:255'],
@@ -163,10 +164,10 @@ class PpatInvoiceController extends Controller
         $landRate = (int) ($data['land_njop_rate'] ?? 0);
         $buildingRate = (int) ($data['building_njop_rate'] ?? 0);
         $multiplier = (int) $data['transaction_multiplier'];
-        $transactionValue = $this->invoiceTransactionValue(
-            $this->calculateTransactionValue($landRate, $land, $buildingRate, $building, $multiplier),
-            isset($data['rounding_increment']) ? (int) $data['rounding_increment'] : null,
-        );
+        $calculatedValue = $this->calculateTransactionValue($landRate, $land, $buildingRate, $building, $multiplier);
+        $transactionValue = isset($data['transaction_value_override'])
+            ? (int) $data['transaction_value_override']
+            : $this->invoiceTransactionValue($calculatedValue, isset($data['rounding_increment']) ? (int) $data['rounding_increment'] : null);
         $items = $this->calculateItems($this->invoiceLineItems($data['items'], $data['transaction_type'], $transactionValue));
         $taxes = $this->calculateTaxes($data['transaction_type'], $transactionValue);
 
@@ -181,8 +182,9 @@ class PpatInvoiceController extends Controller
             'building_area' => $building,
             'land_njop_rate' => $landRate,
             'building_njop_rate' => $buildingRate,
-            'rounding_increment' => $data['rounding_increment'] ?? null,
+            'rounding_increment' => isset($data['transaction_value_override']) ? null : ($data['rounding_increment'] ?? null),
             'transaction_value' => $transactionValue,
+            'transaction_value_override' => $data['transaction_value_override'] ?? null,
             'transaction_multiplier' => $multiplier,
             'transaction_type' => $data['transaction_type'],
             'service_fee' => collect($items)->where('rate', null)->sum('amount'),

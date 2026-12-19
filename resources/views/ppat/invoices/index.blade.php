@@ -43,10 +43,19 @@
                             <fieldset class="form-group col-lg-8 mb-0"><legend class="col-form-label pt-0 font-weight-bold">Perhitungan ZNT</legend><div class="btn-group btn-group-toggle" data-toggle="buttons"><label class="btn btn-outline-primary active"><input type="radio" name="transaction_multiplier" value="1" checked> ZNT x 1</label><label class="btn btn-outline-primary"><input type="radio" name="transaction_multiplier" value="2"> Non-ZNT x 2</label></div></fieldset>
                         </div>
                         <input type="hidden" name="rounding_increment" value="">
+                        <input type="hidden" name="transaction_value_override" value="">
                         <div class="row align-items-end mt-3">
-                            <div class="col-lg-4 mb-3 mb-lg-0"><label class="small text-muted mb-1" for="transaction-value">Nilai transaksi otomatis</label><div class="h5 text-primary mb-0" id="transaction-value">Rp 0</div><small class="text-muted" id="transaction-rounding-note">Nilai hitungan dasar</small></div>
-                            <div class="col-sm-6 col-lg-4 mb-2 mb-sm-0"><label class="small text-muted mb-1" for="rounding-increment-choice">Pembulatan (opsional)</label><select id="rounding-increment-choice" class="form-control form-control-sm" aria-label="Kelipatan pembulatan"><option value="">Tanpa pembulatan</option><option value="100000">Kelipatan Rp100.000</option><option value="500000">Kelipatan Rp500.000</option><option value="1000000">Kelipatan Rp1.000.000</option><option value="5000000">Kelipatan Rp5.000.000</option><option value="10000000">Kelipatan Rp10.000.000</option></select></div>
-                            <div class="col-sm-6 col-lg-4"><button type="button" id="round-transaction" class="btn btn-primary btn-sm btn-block"><i class="fas fa-arrow-up mr-1" aria-hidden="true"></i>Bulatkan ke atas</button></div>
+                            <div class="col-lg-4 mb-3 mb-lg-0"><span class="small text-muted d-block mb-1">Nilai transaksi dasar</span><div class="h5 text-primary mb-0" id="transaction-value">Rp 0</div><small class="text-muted" id="transaction-rounding-note">Belum ada penyesuaian</small></div>
+                            <div class="col-lg-8">
+                                <div class="border rounded bg-white p-3">
+                                    <div class="form-row align-items-end">
+                                        <div class="form-group col-md-4 mb-md-0"><label class="small text-muted mb-1">Arah penyesuaian</label><div class="btn-group btn-group-toggle d-flex" data-toggle="buttons"><label class="btn btn-outline-primary active flex-fill"><input type="radio" name="rounding_direction" value="up" checked> Naikkan</label><label class="btn btn-outline-primary flex-fill"><input type="radio" name="rounding_direction" value="down"> Turunkan</label></div></div>
+                                        <div class="form-group col-md-5 mb-md-0"><label class="small text-muted mb-1" for="transaction-adjustment-value">Jadikan nilai transaksi (Rp)</label><input id="transaction-adjustment-value" type="text" inputmode="numeric" autocomplete="off" class="form-control money-input" placeholder="Contoh: 40.000.000"></div>
+                                        <div class="form-group col-md-3 mb-md-0"><button type="button" id="apply-transaction-adjustment" class="btn btn-outline-primary btn-block">Terapkan</button></div>
+                                    </div>
+                                    <small id="transaction-adjustment-status" class="text-muted d-block mt-2">Masukkan nilai akhir yang disepakati. Contoh: nilai dasar Rp25.000.000 dapat disesuaikan menjadi Rp40.000.000.</small>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div id="tax-rule-notice" class="alert alert-info py-2 small mb-3 d-none">Perhitungan otomatis pajak saat ini tersedia untuk Jual Beli. Untuk jenis transaksi lain, pajak perlu ditambahkan manual sampai aturannya disiapkan.</div>
@@ -135,13 +144,14 @@
                     row.querySelector('.item-rate').name = `items[${i}][rate]`;
                     row.querySelector('.item-payer').name = `items[${i}][payer]`;
                 });
-                const land = Number(form.elements.land_area.value || 0), building = Number(form.elements.building_area.value || 0);
-                const multiplier = Number(form.elements.transaction_multiplier.value || 1);
-                const rawTransaction = (parseMoney(form.elements.land_njop_rate.value) * land + parseMoney(form.elements.building_njop_rate.value) * building) * multiplier;
+                const rawTransaction = baseTransaction();
                 const roundingIncrement = Number(form.elements.rounding_increment.value || 0);
-                const transaction = roundingIncrement > 0 && rawTransaction > 0 ? Math.ceil(rawTransaction / roundingIncrement) * roundingIncrement : rawTransaction;
+                const override = form.elements.transaction_value_override.value;
+                const transaction = override !== '' ? Number(override) : (roundingIncrement > 0 && rawTransaction > 0 ? Math.ceil(rawTransaction / roundingIncrement) * roundingIncrement : rawTransaction);
                 document.getElementById('transaction-value').textContent = money(transaction);
-                document.getElementById('transaction-rounding-note').textContent = roundingIncrement > 0 ? `Dibulatkan ke atas kelipatan ${money(roundingIncrement)}` : 'Nilai hitungan dasar';
+                document.getElementById('transaction-rounding-note').textContent = override !== ''
+                    ? `Nilai disesuaikan ${transaction >= rawTransaction ? 'naik' : 'turun'} dari dasar ${money(rawTransaction)}`
+                    : (roundingIncrement > 0 ? `Pembulatan lama ke atas kelipatan ${money(roundingIncrement)}` : 'Belum ada penyesuaian');
                 const jualBeli = form.elements.transaction_type.value === 'jual_beli';
                 const pph = jualBeli ? Math.round(transaction * 2.5 / 100) : 0;
                 const bphtbBase = jualBeli ? Math.max(0, transaction - 80000000) : 0;
@@ -154,6 +164,17 @@
                 document.getElementById('automatic-tax-preview').classList.toggle('opacity-50', !jualBeli);
                 document.getElementById('invoice-total').textContent = money(total + pph + bphtb);
             }
+            function baseTransaction() {
+                const land = Number(form.elements.land_area.value || 0), building = Number(form.elements.building_area.value || 0);
+                const multiplier = Number(form.elements.transaction_multiplier.value || 1);
+                return (parseMoney(form.elements.land_njop_rate.value) * land + parseMoney(form.elements.building_njop_rate.value) * building) * multiplier;
+            }
+            function clearTransactionAdjustment(clearTarget = true) {
+                form.elements.transaction_value_override.value = '';
+                form.elements.rounding_increment.value = '';
+                if (clearTarget) document.getElementById('transaction-adjustment-value').value = '';
+                document.getElementById('transaction-adjustment-status').textContent = 'Masukkan nilai akhir yang disepakati. Contoh: nilai dasar Rp25.000.000 dapat disesuaikan menjadi Rp40.000.000.';
+            }
             function reset() {
                 form.reset(); tbody.replaceChildren(); addItem(); form.action = @json(route('ppat.invoices.store'));
                 document.getElementById('invoice-method').value = 'POST'; document.getElementById('invoice-date').value = @json(now()->format('Y-m-d'));
@@ -165,7 +186,12 @@
                 form.elements.land_area.value = 0; form.elements.building_area.value = 0;
                 form.elements.transaction_multiplier.value = '1';
                 form.elements.rounding_increment.value = '';
-                document.getElementById('rounding-increment-choice').value = '';
+                form.elements.transaction_value_override.value = '';
+                document.getElementById('transaction-adjustment-value').value = '';
+                document.querySelector('input[name="rounding_direction"][value="up"]').checked = true;
+                document.querySelector('input[name="rounding_direction"][value="up"]').closest('label').classList.add('active');
+                document.querySelector('input[name="rounding_direction"][value="down"]').closest('label').classList.remove('active');
+                document.getElementById('transaction-adjustment-status').textContent = 'Masukkan nilai akhir yang disepakati. Contoh: nilai dasar Rp25.000.000 dapat disesuaikan menjadi Rp40.000.000.';
                 document.querySelectorAll('.money-input').forEach(input => { input.value = moneyText(input.value); });
             }
             $('#add-invoice').on('click', () => { reset(); $('#invoice-modal-title').text('Buat Invoice'); modal.modal('show'); });
@@ -178,29 +204,30 @@
             tbody.addEventListener('click', e => { if (e.target.closest('.remove-item')) { e.target.closest('tr').remove(); calculate(); } });
             document.getElementById('invoice-modal').addEventListener('input', event => {
                 if (['land_area', 'building_area', 'land_njop_rate', 'building_njop_rate'].includes(event.target.name)) {
-                    form.elements.rounding_increment.value = '';
-                    document.getElementById('rounding-increment-choice').value = '';
+                    clearTransactionAdjustment();
                     calculate();
                 }
             });
             document.getElementById('invoice-modal').addEventListener('change', event => {
                 if (event.target.name === 'transaction_multiplier') {
-                    form.elements.rounding_increment.value = '';
-                    document.getElementById('rounding-increment-choice').value = '';
+                    clearTransactionAdjustment();
                     calculate();
                 } else if (event.target.name === 'transaction_type') calculate();
             });
-            document.getElementById('rounding-increment-choice').addEventListener('change', () => {
-                form.elements.rounding_increment.value = '';
-                calculate();
+            document.getElementById('invoice-modal').addEventListener('change', event => {
+                if (event.target.name === 'rounding_direction') clearTransactionAdjustment(false);
             });
-            document.getElementById('round-transaction').addEventListener('click', () => {
-                const increment = document.getElementById('rounding-increment-choice').value;
-                if (!increment) {
-                    Swal.fire({ icon: 'info', title: 'Pilih kelipatan pembulatan', text: 'Tentukan kelipatan pembulatan sebelum menerapkannya.' });
+            document.getElementById('apply-transaction-adjustment').addEventListener('click', () => {
+                const target = parseMoney(document.getElementById('transaction-adjustment-value').value);
+                const direction = form.elements.rounding_direction.value;
+                const base = baseTransaction();
+                if (!target || (direction === 'up' && target <= base) || (direction === 'down' && target >= base)) {
+                    Swal.fire({ icon: 'warning', title: 'Periksa nilai penyesuaian', text: direction === 'up' ? 'Nilai baru harus lebih besar dari nilai transaksi dasar.' : 'Nilai baru harus lebih kecil dari nilai transaksi dasar.' });
                     return;
                 }
-                form.elements.rounding_increment.value = increment;
+                form.elements.rounding_increment.value = '';
+                form.elements.transaction_value_override.value = String(target);
+                document.getElementById('transaction-adjustment-status').textContent = `Nilai transaksi disesuaikan ${direction === 'up' ? 'naik' : 'turun'} dari ${money(base)} menjadi ${money(target)} (selisih ${money(Math.abs(target - base))}).`;
                 calculate();
             });
             $('#invoices-table').on('click', '.js-edit-invoice', function () {
@@ -217,10 +244,19 @@
                 form.elements.transaction_type.value = row.transaction_type || 'jual_beli';
                 form.elements.invoice_date.value = String(row.invoice_date || '').slice(0, 10);
                 for (const key of ['land_njop_rate','building_njop_rate']) form.elements[key].value = moneyText(row[key] ?? 0);
-                const rawTransaction = (parseMoney(form.elements.land_njop_rate.value) * Number(form.elements.land_area.value || 0) + parseMoney(form.elements.building_njop_rate.value) * Number(form.elements.building_area.value || 0)) * Number(form.elements.transaction_multiplier.value || 1);
                 const roundingIncrement = row.rounding_increment || '';
                 form.elements.rounding_increment.value = roundingIncrement;
-                document.getElementById('rounding-increment-choice').value = roundingIncrement;
+                const transactionOverride = row.transaction_value_override || '';
+                form.elements.transaction_value_override.value = transactionOverride;
+                document.getElementById('transaction-adjustment-value').value = transactionOverride ? moneyText(transactionOverride) : '';
+                const direction = Number(transactionOverride) > baseTransaction() ? 'up' : 'down';
+                document.querySelectorAll('input[name="rounding_direction"]').forEach(input => {
+                    input.checked = input.value === direction;
+                    input.closest('label').classList.toggle('active', input.checked);
+                });
+                document.getElementById('transaction-adjustment-status').textContent = transactionOverride
+                    ? `Nilai transaksi disesuaikan dari ${money(baseTransaction())} menjadi ${money(transactionOverride)}.`
+                    : 'Masukkan nilai akhir yang disepakati. Contoh: nilai dasar Rp25.000.000 dapat disesuaikan menjadi Rp40.000.000.';
                 orderSelect.disabled = true;
                 tbody.replaceChildren();
                 const editableItems = (row.items || []).filter(item => form.elements.transaction_type.value !== 'jual_beli' || !['PPh (Pajak Penjual)', 'BPHTB (Pajak Pembeli)'].includes(item.description));
