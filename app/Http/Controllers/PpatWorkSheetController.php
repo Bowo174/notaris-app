@@ -377,9 +377,9 @@ class PpatWorkSheetController extends Controller
                 'building_area' => $invoiceData['has_invoice'] ? $invoiceData['building_area'] : ($validated['building_area'] ?? null),
                 'transaction_value' => $invoiceData['has_invoice'] ? $invoiceData['transaction_value'] : ($validated['transaction_value'] ?? null),
                 'pbb_amount' => $validated['pbb_amount'] ?? null,
-                'bphtb_amount' => $validated['bphtb_amount'] ?? null,
+                'bphtb_amount' => $invoiceData['has_invoice'] ? $invoiceData['bphtb_amount'] : ($validated['bphtb_amount'] ?? null),
                 'bphtb_date' => $validated['bphtb_date'] ?? null,
-                'pph_amount' => $validated['pph_amount'] ?? null,
+                'pph_amount' => $invoiceData['has_invoice'] ? $invoiceData['pph_amount'] : ($validated['pph_amount'] ?? null),
                 'pph_date' => $validated['pph_date'] ?? null,
             ]);
         });
@@ -645,6 +645,8 @@ class PpatWorkSheetController extends Controller
             'land_njop_rate' => $invoice?->land_njop_rate,
             'building_njop_rate' => $invoice?->building_njop_rate,
             'transaction_value' => $invoice?->transaction_value,
+            'pph_amount' => $invoice?->pph_amount,
+            'bphtb_amount' => $invoice?->bphtb_amount,
         ];
     }
 

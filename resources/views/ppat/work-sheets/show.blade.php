@@ -59,8 +59,8 @@
                     @if ($invoiceData['has_invoice'])<dt class="col-sm-4">NJOP Tanah / m²</dt><dd class="col-sm-8">Rp {{ number_format((int) $invoiceData['land_njop_rate'], 0, ',', '.') }}</dd><dt class="col-sm-4">NJOP Bangunan / m²</dt><dd class="col-sm-8">Rp {{ number_format((int) $invoiceData['building_njop_rate'], 0, ',', '.') }}</dd>@endif
                     <dt class="col-sm-4">Nilai transaksi</dt><dd class="col-sm-8">{{ $invoiceData['has_invoice'] ? 'Rp '.number_format((int) $invoiceData['transaction_value'], 0, ',', '.') : ($sheet->transaction_value === null ? '-' : 'Rp '.number_format($sheet->transaction_value, 0, ',', '.')) }}</dd>
                     <dt class="col-sm-4">Nomor PBB</dt><dd class="col-sm-8">{{ $sheet->pbb_amount ?: '-' }}</dd>
-                    <dt class="col-sm-4">Tanggal BPHTB</dt><dd class="col-sm-8">{{ $sheet->bphtb_date?->format('d/m/Y') ?: '-' }}</dd><dt class="col-sm-4">BPHTB</dt><dd class="col-sm-8">{{ $sheet->bphtb_amount === null ? '-' : 'Rp '.number_format($sheet->bphtb_amount, 0, ',', '.') }}</dd>
-                    <dt class="col-sm-4">Tanggal PPh</dt><dd class="col-sm-8">{{ $sheet->pph_date?->format('d/m/Y') ?: '-' }}</dd><dt class="col-sm-4">PPh</dt><dd class="col-sm-8">{{ $sheet->pph_amount === null ? '-' : 'Rp '.number_format($sheet->pph_amount, 0, ',', '.') }}</dd>
+                    <dt class="col-sm-4">Tanggal BPHTB</dt><dd class="col-sm-8">{{ $sheet->bphtb_date?->format('d/m/Y') ?: '-' }}</dd><dt class="col-sm-4">BPHTB</dt><dd class="col-sm-8">{{ $invoiceData['has_invoice'] ? 'Rp '.number_format((int) $invoiceData['bphtb_amount'], 0, ',', '.') : ($sheet->bphtb_amount === null ? '-' : 'Rp '.number_format($sheet->bphtb_amount, 0, ',', '.')) }}</dd>
+                    <dt class="col-sm-4">Tanggal PPh</dt><dd class="col-sm-8">{{ $sheet->pph_date?->format('d/m/Y') ?: '-' }}</dd><dt class="col-sm-4">PPh</dt><dd class="col-sm-8">{{ $invoiceData['has_invoice'] ? 'Rp '.number_format((int) $invoiceData['pph_amount'], 0, ',', '.') : ($sheet->pph_amount === null ? '-' : 'Rp '.number_format($sheet->pph_amount, 0, ',', '.')) }}</dd>
                 </dl>
             </section>
 

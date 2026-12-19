@@ -173,7 +173,7 @@
                         <textarea id="certificate_details" name="certificate_details" class="form-control" rows="3"
                             placeholder="Nomor, jenis hak, lokasi, luas, dan keterangan lain"></textarea>
                     </div>
-                    <div id="worksheet-invoice-source" class="alert alert-info py-2 d-none">Luas, NJOP, dan nilai transaksi diambil dari Invoice pemesanan ini.</div>
+                    <div id="worksheet-invoice-source" class="alert alert-info py-2 d-none">Luas, NJOP, nilai transaksi, PPh, dan BPHTB diambil dari Invoice pemesanan ini.</div>
                     <div class="form-row">
                         <div class="form-group col-md-6"><label for="land_area">Luas Tanah (m²)</label><input id="land_area" name="land_area" type="number" min="0" step="any" class="form-control"></div>
                         <div class="form-group col-md-6"><label for="building_area">Luas Bangunan (m²)</label><input id="building_area" name="building_area" type="number" min="0" step="any" class="form-control"></div>
@@ -371,6 +371,10 @@
                 form.elements.transaction_value.readOnly = hasInvoice;
                 setValue('transaction_value', hasInvoice ? invoiceData.transaction_value : row.transaction_value);
                 ['pbb_amount', 'bphtb_amount', 'pph_amount'].forEach(key => setValue(key, row[key]));
+                ['bphtb_amount', 'pph_amount'].forEach(key => {
+                    form.elements[key].readOnly = hasInvoice;
+                    if (hasInvoice) setValue(key, invoiceData[key]);
+                });
                 ['party_one', 'party_two'].forEach((key) => {
                     const party = row[key] || {};
                     setValue(`${key}[type]`, party.type);
