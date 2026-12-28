@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Client;
 use App\Models\ClientFile;
+use App\Models\ClientProfile;
 use App\Models\Order;
 use App\Models\Service;
 use App\Models\Invoice;
@@ -182,16 +182,26 @@ class RoleWorkspaceController extends Controller
             ]);
         }
 
-        $clientsQuery = Client::query()
-            ->where('service_id', $service->id)
-            ->withCount('files')
-            ->orderByDesc('created_at');
+        $clientsQuery = ClientProfile::query()
+            ->whereHas('orders', fn (Builder $order) => $order->where(fn (Builder $match) => $match
+                ->whereHas('services', fn (Builder $linkedService) => $linkedService->whereKey($service->id))
+                ->orWhereHas('service', fn (Builder $legacyService) => $legacyService->whereKey($service->id))))
+            ->with(['orders' => fn ($orders) => $orders
+                ->where(fn (Builder $match) => $match
+                    ->whereHas('services', fn (Builder $linkedService) => $linkedService->whereKey($service->id))
+                    ->orWhereHas('service', fn (Builder $legacyService) => $legacyService->whereKey($service->id)))
+                ->with(['services:id,name,service_type', 'service:id,name,service_type'])])
+            ->withCount(['orders as orders_count' => fn (Builder $order) => $order->where(fn (Builder $match) => $match
+                ->whereHas('services', fn (Builder $linkedService) => $linkedService->whereKey($service->id))
+                ->orWhereHas('service', fn (Builder $legacyService) => $legacyService->whereKey($service->id)))])
+            ->orderBy('name');
 
         if ($request->ajax()) {
             return DataTables::eloquent($clientsQuery)
                 ->addIndexColumn()
-                ->addColumn('client_type_display', fn (Client $client) => $this->clientTypeLabel($client->client_type))
-                ->addColumn('actions', fn (Client $client) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.clients.show', $client)).'" title="Lihat client"><i class="fas fa-eye" aria-hidden="true"></i></a>')
+                ->addColumn('services_display', fn (ClientProfile $client) => $this->profileServiceNames($client))
+                ->addColumn('client_type_display', fn (ClientProfile $client) => $this->clientTypeLabel($client->client_type))
+                ->addColumn('actions', fn (ClientProfile $client) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route(strtolower($role).'.clients.show', $client)).'" title="Lihat client"><i class="fas fa-eye" aria-hidden="true"></i></a>')
                 ->rawColumns(['actions'])
                 ->toJson();
         }
@@ -205,39 +215,55 @@ class RoleWorkspaceController extends Controller
     public function clients(Request $request): View|JsonResponse
     {
         $role = $this->serviceType($request);
-        $clientsQuery = Client::query()
-            ->with(['service:id,name,service_type'])
-            ->withCount('files')
-            ->whereHas('service', fn ($query) => $query->where('service_type', $role))
-            ->orderByDesc('created_at');
+        $clientsQuery = ClientProfile::query()
+            ->whereHas('orders', fn (Builder $order) => $this->whereOrderServiceType($order, $role))
+            ->with(['orders' => fn ($orders) => $orders
+                ->where(fn (Builder $order) => $this->whereOrderServiceType($order, $role))
+                ->with(['services:id,name,service_type', 'service:id,name,service_type'])])
+            ->withCount(['orders as orders_count' => fn (Builder $order) => $this->whereOrderServiceType($order, $role)])
+            ->orderBy('name');
 
-        if ($role === 'Notaris' && $request->ajax()) {
+        if ($request->ajax()) {
             return DataTables::eloquent($clientsQuery)
                 ->addIndexColumn()
-                ->addColumn('service_name', fn (Client $client) => $client->service?->name ?? '-')
-                ->addColumn('client_type_display', fn (Client $client) => $this->clientTypeLabel($client->client_type))
-                ->addColumn('actions', fn (Client $client) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.clients.show', $client)).'" title="Lihat client"><i class="fas fa-eye" aria-hidden="true"></i></a>')
+                ->addColumn('services_display', fn (ClientProfile $client) => $this->profileServiceNames($client))
+                ->addColumn('client_type_display', fn (ClientProfile $client) => $this->clientTypeLabel($client->client_type))
+                ->addColumn('actions', fn (ClientProfile $client) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route(strtolower($role).'.clients.show', $client)).'" title="Lihat client"><i class="fas fa-eye" aria-hidden="true"></i></a>')
                 ->rawColumns(['actions'])
                 ->toJson();
         }
 
-        $clients = $role === 'Notaris' ? collect() : $clientsQuery->paginate(20);
-
-        return view('workspace.clients', $this->viewContext($role) + ['clients' => $clients]);
+        return view('workspace.clients', $this->viewContext($role) + ['clients' => collect()]);
     }
 
     private function clientTypeLabel(?string $type): string
     {
-        return ['individu' => 'Individu', 'badan_usaha' => 'Badan usaha/badan hukum', 'kuasa' => 'Kuasa'][$type ?? ''] ?? ($type ?: '-');
+        return ['perorangan' => 'Perorangan', 'individu' => 'Perorangan', 'badan_usaha' => 'Badan usaha/badan hukum', 'lembaga_non_ahu' => 'Lembaga non-AHU', 'kuasa' => 'Kuasa'][$type ?? ''] ?? ($type ?: '-');
     }
 
-    public function client(Request $request, Client $client): View
+    public function client(Request $request, ClientProfile $client): View
     {
         $role = $this->serviceType($request);
-        $client->load(['service:id,name,service_type', 'files:id,client_id,label,original_name,size']);
-        abort_unless($client->service?->service_type === $role, 404);
+        abort_unless($client->orders()->where(fn (Builder $order) => $this->whereOrderServiceType($order, $role))->exists(), 404);
+        $client->load(['orders' => fn ($orders) => $orders
+            ->where(fn (Builder $order) => $this->whereOrderServiceType($order, $role))
+            ->with(['services:id,name,service_type', 'service:id,name,service_type'])
+            ->latest('created_at')]);
 
         return view('workspace.client', $this->viewContext($role) + ['client' => $client]);
+    }
+
+    private function whereOrderServiceType(Builder $order, string $role): Builder
+    {
+        return $order->where(fn (Builder $match) => $match
+            ->whereHas('services', fn (Builder $service) => $service->where('service_type', $role))
+            ->orWhereHas('service', fn (Builder $service) => $service->where('service_type', $role)));
+    }
+
+    private function profileServiceNames(ClientProfile $client): string
+    {
+        return $client->orders->flatMap(fn (Order $order) => $order->services->pluck('name')
+            ->push($order->service?->name))->filter()->unique()->implode(', ') ?: '-';
     }
 
     public function previewFile(Request $request, ClientFile $clientFile)

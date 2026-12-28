@@ -27,8 +27,13 @@ class OrderProcess extends Model
     ];
 
     protected $fillable = [
-        'order_id', 'process_type', 'service_id', 'name_snapshot', 'code_snapshot', 'action_snapshot',
+        'order_id', 'process_type', 'service_id', 'name_snapshot', 'code_snapshot', 'action_snapshot', 'book_entry_enabled',
     ];
+
+    protected function casts(): array
+    {
+        return ['book_entry_enabled' => 'boolean'];
+    }
 
     public function order(): BelongsTo
     {

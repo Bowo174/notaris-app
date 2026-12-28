@@ -3,7 +3,13 @@
 @section('title', $service->name)
 
 @if ($role === 'Notaris')
-    @push('styles')<link href="{{ asset('template_dashboard/vendor/datatables/dataTables.bootstrap4.min.css') }}" rel="stylesheet">@endpush
+    @push('styles')
+        <link href="{{ asset('template_dashboard/vendor/datatables/dataTables.bootstrap4.min.css') }}" rel="stylesheet">
+        <style>
+            #notaris-service-clients-table { min-width: 1240px; }
+            #notaris-service-clients-table th, #notaris-service-clients-table td { white-space: nowrap; vertical-align: middle; }
+        </style>
+    @endpush
 @endif
 
 @section('content')
@@ -46,9 +52,9 @@
         </div>
         <div class="mt-3">{{ $orders->links() }}</div>
     @else
-    <div class="table-responsive bg-white border rounded shadow-sm">
+    <div class="bg-white border rounded shadow-sm p-3">
         <table id="notaris-service-clients-table" class="table table-hover table-bordered mb-0" style="width:100%">
-            <thead class="thead-light"><tr><th>Judul Akta</th><th>NIK KTP</th><th>Tipe Client</th><th>No. WA</th><th>Berkas</th><th>Aksi</th></tr></thead><tbody></tbody>
+            <thead class="thead-light"><tr><th>No.</th><th>Nama Pemohon</th><th>NIK</th><th>NPWP</th><th>Jenis Pemohon</th><th>No. Telepon</th><th>Email</th><th>Jumlah Pemesanan</th><th>Aksi</th></tr></thead><tbody></tbody>
         </table>
     </div>
     @endif
@@ -61,14 +67,16 @@
         <script>
         $(function () {
             $('#notaris-service-clients-table').DataTable({
-                processing: true, serverSide: true, ajax: @json(route('notaris.services.show', $service)),
+                processing: true, serverSide: true, scrollX: true, autoWidth: false,
+                ajax: @json(route('notaris.services.show', $service)), order: [[1, 'asc']],
                 columns: [
-                    { data: 'deed_title', name: 'deed_title' }, { data: 'nik', name: 'nik' },
-                    { data: 'client_type_display', name: 'client_type' }, { data: 'phone', name: 'phone' },
-                    { data: 'files_count', name: 'files_count', searchable: false },
+                    { data: 'DT_RowIndex', orderable: false, searchable: false }, { data: 'name', name: 'name' },
+                    { data: 'nik', name: 'nik' }, { data: 'npwp', name: 'npwp' },
+                    { data: 'client_type_display', name: 'client_type', orderable: false }, { data: 'phone', name: 'phone' },
+                    { data: 'email', name: 'email' }, { data: 'orders_count', name: 'orders_count', searchable: false },
                     { data: 'actions', orderable: false, searchable: false, className: 'text-center' }
                 ], pageLength: 10, lengthMenu: [[10, 25, 50], [10, 25, 50]],
-                language: { emptyTable: 'Belum ada client untuk layanan ini', info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ client', infoEmpty: 'Tidak ada data', infoFiltered: '(disaring dari _MAX_ data)', lengthMenu: 'Tampilkan _MENU_ data', loadingRecords: 'Memuat data...', processing: 'Memproses...', search: 'Cari:', zeroRecords: 'Client tidak ditemukan', paginate: { first: 'Awal', last: 'Akhir', next: 'Berikutnya', previous: 'Sebelumnya' } }
+                language: { emptyTable: 'Belum ada pemohon untuk layanan ini', info: 'Menampilkan _START_ sampai _END_ dari _TOTAL_ pemohon', infoEmpty: 'Tidak ada data', infoFiltered: '(disaring dari _MAX_ data)', lengthMenu: 'Tampilkan _MENU_ data', loadingRecords: 'Memuat data...', processing: 'Memproses...', search: 'Cari:', zeroRecords: 'Pemohon tidak ditemukan', paginate: { first: 'Awal', last: 'Akhir', next: 'Berikutnya', previous: 'Sebelumnya' } }
             });
         });
         </script>

@@ -6,7 +6,7 @@
     @if (session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
     @if ($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     <section class="bg-white border rounded shadow-sm p-3"><div class="table-responsive"><table id="notaris-orders-table" class="table table-hover table-bordered mb-0" style="width:100%">
-        <thead class="thead-light"><tr><th>No.</th><th>Kode</th><th>Pemohon</th><th>Layanan / Proses</th><th>Judul</th><th>Status</th><th>Tanggal</th><th>Aksi</th></tr></thead><tbody></tbody>
+        <thead class="thead-light"><tr><th>No.</th><th>Kode</th><th>Pemohon</th><th>Layanan / Proses</th><th>Judul</th><th>Status</th><th>Tanggal</th><th>Buku Akta</th><th>Aksi</th></tr></thead><tbody></tbody>
     </table></div></section>
 @endsection
 @push('scripts')
@@ -25,6 +25,7 @@ $(function () {
             { data: 'title', name: 'title' },
             { data: 'status_control', name: 'status', orderable: false, searchable: true },
             { data: 'created_at', name: 'created_at' },
+            { data: 'book_akta_control', orderable: false, searchable: false, className: 'text-nowrap' },
             { data: 'actions', orderable: false, searchable: false, className: 'text-nowrap' }
         ],
         pageLength: 10, lengthMenu: [[10, 25, 50], [10, 25, 50]],
@@ -35,6 +36,13 @@ $(function () {
         if (form.dataset.confirmed === 'true') return;
         event.preventDefault();
         const result = await Swal.fire({ icon: 'warning', title: 'Hapus pemesanan?', text: `Pemesanan ${form.dataset.orderCode} beserta berkas pendukungnya akan dihapus.`, showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', confirmButtonColor: '#c0392b' });
+        if (result.isConfirmed) { form.dataset.confirmed = 'true'; form.requestSubmit(); }
+    });
+    $('#notaris-orders-table').on('submit', '.js-add-order-to-book', async function (event) {
+        const form = this;
+        if (form.dataset.confirmed === 'true') return;
+        event.preventDefault();
+        const result = await Swal.fire({ icon: 'question', title: 'Tambahkan ke Buku Akta?', text: `Semua proses Akta dari pemesanan ${form.dataset.orderCode} akan ditampilkan di Buku Akta untuk dilengkapi.`, showCancelButton: true, confirmButtonText: 'Ya, tambahkan', cancelButtonText: 'Batal' });
         if (result.isConfirmed) { form.dataset.confirmed = 'true'; form.requestSubmit(); }
     });
 });

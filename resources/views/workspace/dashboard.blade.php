@@ -47,6 +47,7 @@
         <div class="bg-white border-left-primary shadow-sm p-4 mb-4"><div class="small text-muted mb-1">Akun aktif</div><div class="h5 font-weight-bold mb-0">{{ auth()->user()->name }} · {{ $role }}</div></div>
     @endif
 
+    @if ($role === 'PPAT')
     <section class="mb-4">
         <h2 class="h5 font-weight-bold text-gray-800 mb-3">Layanan {{ $role }}</h2>
         @if ($services->isEmpty())
@@ -74,7 +75,7 @@
         @endif
     </section>
 
-    @if ($role === 'Notaris')<section class="border-left-primary bg-white shadow-sm p-4"><div class="font-weight-bold text-primary text-uppercase small mb-1">Pemesanan Notaris</div><div class="text-gray-700">Catat pemohon, layanan, proses yang diminta, dan berkas pendukung pada satu pemesanan.</div><a href="{{ route('notaris.orders.index') }}" class="btn btn-primary btn-sm mt-3">Buka Pemesanan</a></section>@endif
+    @endif
 @endsection
 
 @if ($role === 'PPAT')

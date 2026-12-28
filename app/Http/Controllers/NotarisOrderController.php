@@ -19,11 +19,13 @@ use Yajra\DataTables\Facades\DataTables;
 class NotarisOrderController extends Controller
 {
     private const PT_ACTIONS = ['Pendirian', 'Perubahan', 'Pembubaran', 'Akuisisi / Merger / Penggabungan'];
+    private const PROCESS_ACTION_SERVICES = ['PT', 'CV', 'KOPERASI', 'PERKUMPULAN', 'YAYASAN', 'USAHA DAGANG'];
 
     public function index(Request $request): View|JsonResponse
     {
         $query = $this->notarisOrders()
-            ->with('processes.service:id,name')
+            ->with('processes.service:id,name,service_type')
+            ->withCount('invoices')
             ->latest('orders.id');
 
         if ($request->ajax()) {
@@ -38,6 +40,23 @@ class NotarisOrderController extends Controller
                         .'<select name="status" class="form-control form-control-sm mr-1">'.$options.'</select>'
                         .'<button class="btn btn-sm btn-outline-primary" type="submit" title="Simpan status" aria-label="Simpan status"><i class="fas fa-save" aria-hidden="true"></i></button></form>';
                 })
+                ->addColumn('book_akta_control', function (Order $order) {
+                    $aktaProcesses = $order->processes->filter(fn (OrderProcess $process) => $process->process_type === 'Akta'
+                        && $process->service?->service_type === 'Notaris');
+                    if ($aktaProcesses->isEmpty()) {
+                        return '<span class="text-muted">-</span>';
+                    }
+                    if ($order->invoices_count === 0) {
+                        return '<span class="badge badge-secondary">Menunggu Invoice</span>';
+                    }
+                    if ($aktaProcesses->every(fn (OrderProcess $process) => $process->book_entry_enabled)) {
+                        return '<span class="badge badge-success">Sudah di Buku Akta</span>';
+                    }
+
+                    return '<form method="POST" action="'.e(route('notaris.orders.book-akta.store', $order)).'" class="d-inline js-add-order-to-book" data-order-code="'.e($order->order_code).'">'
+                        .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
+                        .'<button class="btn btn-sm btn-outline-primary" type="submit"><i class="fas fa-book-medical mr-1" aria-hidden="true"></i>Tambah ke Buku Akta</button></form>';
+                })
                 ->addColumn('actions', fn (Order $order) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.orders.show', $order)).'" title="Lihat" aria-label="Lihat pemesanan"><i class="fas fa-eye" aria-hidden="true"></i></a> '
                     .'<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.orders.edit', $order)).'" title="Edit" aria-label="Edit pemesanan"><i class="fas fa-pen" aria-hidden="true"></i></a> '
                     .'<form method="POST" action="'.e(route('notaris.orders.destroy', $order)).'" class="d-inline js-delete-notaris-order" data-order-code="'.e($order->order_code).'">'
@@ -51,7 +70,7 @@ class NotarisOrderController extends Controller
                             ->orWhereHas('service', fn ($service) => $service->where('name', 'like', "%{$keyword}%"));
                     }));
                 })
-                ->rawColumns(['client_display', 'status_control', 'actions'])
+                ->rawColumns(['client_display', 'status_control', 'book_akta_control', 'actions'])
                 ->toJson();
         }
 
@@ -65,6 +84,7 @@ class NotarisOrderController extends Controller
         return view('notaris.orders.create', [
             'services' => Service::query()->where('service_type', 'Notaris')->orderBy('name')->get(['id', 'code', 'name']),
             'ptActions' => self::PT_ACTIONS,
+            'processActionServices' => self::PROCESS_ACTION_SERVICES,
             'accessibleServices' => $this->menuServices(),
         ]);
     }
@@ -100,8 +120,8 @@ class NotarisOrderController extends Controller
             ->whereIn('id', collect($validated['processes'])->pluck('service_id')->unique())->get()->keyBy('id');
         foreach ($validated['processes'] as $index => $process) {
             $service = $services->get($process['service_id']);
-            if ($service?->name === 'PT' && ! in_array($process['action'] ?? '', self::PT_ACTIONS, true)) {
-                throw ValidationException::withMessages(["processes.{$index}.action" => 'Pilih proses PT yang tersedia.']);
+            if ($service && $this->requiresProcessAction($service) && ! in_array($process['action'] ?? '', self::PT_ACTIONS, true)) {
+                throw ValidationException::withMessages(["processes.{$index}.action" => 'Pilih proses yang tersedia untuk layanan/badan ini.']);
             }
         }
 
@@ -174,6 +194,7 @@ class NotarisOrderController extends Controller
             'order' => $order,
             'services' => $this->menuServices(),
             'ptActions' => self::PT_ACTIONS,
+            'processActionServices' => self::PROCESS_ACTION_SERVICES,
             'accessibleServices' => $this->menuServices(),
         ]);
     }
@@ -240,8 +261,8 @@ class NotarisOrderController extends Controller
         $keptIds = [];
         foreach ($validated['processes'] as $index => $row) {
             $service = $services->get($row['service_id']);
-            if ($service?->name === 'PT' && ! in_array($row['action'] ?? '', self::PT_ACTIONS, true)) {
-                throw ValidationException::withMessages(["processes.{$index}.action" => 'Pilih proses PT yang tersedia.']);
+            if ($service && $this->requiresProcessAction($service) && ! in_array($row['action'] ?? '', self::PT_ACTIONS, true)) {
+                throw ValidationException::withMessages(["processes.{$index}.action" => 'Pilih proses yang tersedia untuk layanan/badan ini.']);
             }
             if (! empty($row['id']) && ! $existingProcesses->has($row['id'])) {
                 throw ValidationException::withMessages(["processes.{$index}.id" => 'Proses tidak termasuk dalam pemesanan ini.']);
@@ -344,6 +365,25 @@ class NotarisOrderController extends Controller
         return back()->with('success', 'Status pemesanan diperbarui.');
     }
 
+    public function addToBook(Order $order): RedirectResponse
+    {
+        abort_unless($this->isNotarisOrder($order), 404);
+        if (! $order->invoices()->exists()) {
+            throw ValidationException::withMessages(['order' => 'Buat Invoice terlebih dahulu sebelum menambahkan proses ke Buku Akta.']);
+        }
+
+        $updated = $order->processes()
+            ->where('process_type', 'Akta')
+            ->whereHas('service', fn ($query) => $query->where('service_type', 'Notaris'))
+            ->update(['book_entry_enabled' => true]);
+
+        if ($updated === 0) {
+            throw ValidationException::withMessages(['order' => 'Pemesanan ini tidak memiliki proses Akta Notaris yang dapat ditambahkan.']);
+        }
+
+        return back()->with('success', 'Proses Akta berhasil ditambahkan ke Buku Akta.');
+    }
+
     public function destroy(Order $order): RedirectResponse
     {
         abort_unless($this->isNotarisOrder($order), 404);
@@ -421,5 +461,10 @@ class NotarisOrderController extends Controller
     private function isNotarisOrder(Order $order): bool
     {
         return $this->notarisOrders()->whereKey($order->id)->exists();
+    }
+
+    private function requiresProcessAction(Service $service): bool
+    {
+        return in_array(strtoupper(trim($service->name)), self::PROCESS_ACTION_SERVICES, true);
     }
 }

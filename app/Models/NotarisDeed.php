@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class NotarisDeed extends Model
 {
@@ -21,6 +22,11 @@ class NotarisDeed extends Model
     public function appearers(): BelongsToMany
     {
         return $this->belongsToMany(NotarisAppearer::class, 'notaris_deed_appearers')->withPivot('position')->withTimestamps()->orderByPivot('position');
+    }
+
+    public function files(): HasMany
+    {
+        return $this->hasMany(NotarisDeedFile::class);
     }
 
     public function isComplete(): bool

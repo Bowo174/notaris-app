@@ -17,7 +17,7 @@
     ])->all() ?? [];
     $people = old('appearers', $savedPeople ?: [[ 'name' => '', 'birth_place' => '', 'birth_date' => '', 'occupation' => '', 'nik' => '', 'address' => '' ]]);
 @endphp
-<form method="POST" action="{{ route('notaris.work-sheets.update',$process) }}" class="bg-white border rounded shadow-sm p-4">
+<form method="POST" action="{{ route('notaris.work-sheets.update',$process) }}" class="bg-white border rounded shadow-sm p-4" enctype="multipart/form-data">
     @csrf @method('PATCH')
     <div class="form-row">
         <div class="form-group col-md-4"><label for="deed-date">Tanggal Akta</label><input id="deed-date" class="form-control" type="date" name="deed_date" required value="{{ old('deed_date',$process->notarisDeed?->deed_date?->format('Y-m-d')) }}"></div>
@@ -43,6 +43,31 @@
             </div>
         @endforeach
     </div>
+    <section class="border rounded p-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+            <div><h2 class="h5 font-weight-bold mb-1">Berkas lainnya</h2><small class="text-muted">PDF, DOC, atau DOCX, maksimal 10 MB per file.</small></div>
+            <button class="btn btn-sm btn-outline-primary mt-2 mt-sm-0" type="button" id="add-notaris-deed-file"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Berkas</button>
+        </div>
+        <div id="existing-notaris-deed-files">
+            @forelse ($process->notarisDeed?->files ?? [] as $file)
+                @php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
+                <div class="border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between notaris-deed-file" data-file-id="{{ $file->id }}">
+                    <a class="mr-3" href="{{ route('notaris.work-sheets.files.preview', $file) }}" @if ($isPdf) data-pdf-preview data-pdf-preview-title="{{ $file->label }}" @else target="_blank" rel="noopener" @endif>
+                        <strong class="d-block managed-file-label">{{ $file->label }}</strong>
+                        <small class="text-muted managed-file-original">{{ $file->original_name }} · {{ number_format($file->size / 1024, 0) }} KB</small>
+                    </a>
+                    <span class="btn-group btn-group-sm mt-2 mt-sm-0">
+                        <button type="button" class="btn btn-outline-primary js-rename-notaris-deed-file" data-update-url="{{ route('notaris.work-sheets.files.update', $file) }}" title="Ubah nama berkas" aria-label="Ubah nama berkas"><i class="fas fa-pen" aria-hidden="true"></i></button>
+                        <button type="button" class="btn btn-outline-danger js-delete-notaris-deed-file" data-delete-url="{{ route('notaris.work-sheets.files.destroy', $file) }}" title="Hapus berkas" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button>
+                    </span>
+                </div>
+            @empty
+                <p class="text-muted small" id="no-notaris-deed-files">Belum ada berkas lainnya.</p>
+            @endforelse
+        </div>
+        <div id="new-notaris-deed-files"></div>
+        <small class="form-text text-muted">Berkas baru tersimpan bersama data akta. Nama berkas lama dapat diubah atau dihapus langsung.</small>
+    </section>
     <div class="d-flex justify-content-end"><a class="btn btn-light mr-2" href="{{ route('notaris.work-sheets.index') }}">Kembali</a><button class="btn btn-primary"><i class="fas fa-save mr-1" aria-hidden="true"></i>Simpan Data Akta</button></div>
 </form>
 <template id="appearer-template">
@@ -60,6 +85,7 @@
 </template>
 @endsection
 @push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
 (() => {
     const rows = document.getElementById('appearer-rows');
@@ -88,6 +114,68 @@
         }
     });
     refresh();
+
+    const newFiles = document.getElementById('new-notaris-deed-files');
+    let fileIndex = 0;
+    document.getElementById('add-notaris-deed-file').addEventListener('click', () => {
+        const row = document.createElement('div');
+        row.className = 'form-row align-items-end border rounded p-2 mb-2';
+        row.innerHTML = `<div class="form-group col-md-4 mb-2"><label>Nama / keterangan berkas</label><input class="form-control" name="documents[${fileIndex}][label]" maxlength="255" required></div><div class="form-group col-md-6 mb-2"><label>Pilih file</label><input class="form-control-file" type="file" name="documents[${fileIndex}][file]" accept=".pdf,.doc,.docx" required></div><div class="form-group col-md-2 mb-2"><button class="btn btn-outline-danger remove-new-notaris-file" type="button" aria-label="Hapus baris"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
+        row.querySelector('.remove-new-notaris-file').addEventListener('click', () => row.remove());
+        newFiles.append(row);
+        fileIndex++;
+    });
+
+    document.addEventListener('click', async event => {
+        const renameButton = event.target.closest('.js-rename-notaris-deed-file');
+        const deleteButton = event.target.closest('.js-delete-notaris-deed-file');
+        if (!renameButton && !deleteButton) return;
+        const button = renameButton || deleteButton;
+        const item = button.closest('.notaris-deed-file');
+        const csrf = document.querySelector('meta[name="csrf-token"]').content;
+
+        if (renameButton) {
+            const result = await Swal.fire({
+                title: 'Ubah nama berkas',
+                html: '<label for="notaris-file-label">Nama/keterangan berkas</label><input id="notaris-file-label" class="swal2-input" maxlength="255"><label for="notaris-file-name">Nama file</label><input id="notaris-file-name" class="swal2-input" maxlength="255">',
+                footer: 'Ekstensi file harus tetap sama.', showCancelButton: true, confirmButtonText: 'Simpan', cancelButtonText: 'Batal',
+                didOpen: popup => {
+                    popup.querySelector('#notaris-file-label').value = item.querySelector('.managed-file-label').textContent;
+                    popup.querySelector('#notaris-file-name').value = item.querySelector('.managed-file-original').textContent.split(' · ')[0];
+                },
+                preConfirm: () => {
+                    const label = Swal.getPopup().querySelector('#notaris-file-label').value.trim();
+                    const original_name = Swal.getPopup().querySelector('#notaris-file-name').value.trim();
+                    if (!label || !original_name) return Swal.showValidationMessage('Nama berkas wajib diisi.');
+                    return { label, original_name };
+                }
+            });
+            if (!result.isConfirmed) return;
+            button.disabled = true;
+            try {
+                const response = await fetch(button.dataset.updateUrl, { method: 'PATCH', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(result.value) });
+                const payload = await response.json();
+                if (!response.ok) throw new Error(Object.values(payload.errors || {}).flat().join(' · ') || payload.message || 'Nama berkas gagal diperbarui.');
+                item.querySelector('.managed-file-label').textContent = payload.label;
+                item.querySelector('.managed-file-original').textContent = payload.original_name;
+                item.querySelector('a').dataset.pdfPreviewTitle = payload.label;
+                Swal.fire({ icon: 'success', title: 'Tersimpan', text: payload.message, timer: 1400, showConfirmButton: false });
+            } catch (error) { Swal.fire({ icon: 'error', title: 'Gagal mengubah nama', text: error.message }); }
+            finally { button.disabled = false; }
+            return;
+        }
+
+        const confirmation = await Swal.fire({ icon: 'warning', title: 'Hapus berkas?', text: `Berkas "${item.querySelector('.managed-file-label').textContent}" akan dihapus permanen.`, showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', confirmButtonColor: '#c0392b' });
+        if (!confirmation.isConfirmed) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(button.dataset.deleteUrl, { method: 'DELETE', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf } });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Berkas gagal dihapus.');
+            item.remove();
+            Swal.fire({ icon: 'success', title: 'Terhapus', text: payload.message, timer: 1400, showConfirmButton: false });
+        } catch (error) { button.disabled = false; Swal.fire({ icon: 'error', title: 'Gagal menghapus', text: error.message }); }
+    });
 })();
 </script>
 @endpush

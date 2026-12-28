@@ -16,6 +16,10 @@ class ServiceController extends Controller
 {
     public function index(Request $request): View|JsonResponse
     {
+        $serviceType = $request->validate([
+            'service_type' => ['nullable', Rule::in(['PPAT', 'Notaris'])],
+        ])['service_type'] ?? 'PPAT';
+
         if ($request->ajax()) {
             return DataTables::eloquent(Service::query()->select([
                 'id',
@@ -25,7 +29,7 @@ class ServiceController extends Controller
                 'base_price',
                 'estimated_duration',
                 'estimate_unit',
-            ]))
+            ])->where('service_type', $serviceType))
                 ->addColumn('actions', fn (Service $service) => view('admin.services.actions', compact('service'))->render())
                 ->rawColumns(['actions'])
                 ->toJson();
@@ -34,6 +38,7 @@ class ServiceController extends Controller
         return view('admin.services.index', [
             'role' => 'Admin',
             'dashboardRoute' => 'admin.dashboard',
+            'serviceType' => $serviceType,
         ]);
     }
 

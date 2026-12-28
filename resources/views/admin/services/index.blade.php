@@ -22,6 +22,11 @@
         </button>
     </div>
 
+    <ul class="nav nav-tabs mb-3" role="tablist" aria-label="Pilih layanan berdasarkan role">
+        <li class="nav-item"><a class="nav-link {{ $serviceType === 'PPAT' ? 'active' : '' }}" href="{{ route('admin.services.index', ['service_type' => 'PPAT']) }}" @if ($serviceType === 'PPAT') aria-current="page" @endif>PPAT</a></li>
+        <li class="nav-item"><a class="nav-link {{ $serviceType === 'Notaris' ? 'active' : '' }}" href="{{ route('admin.services.index', ['service_type' => 'Notaris']) }}" @if ($serviceType === 'Notaris') aria-current="page" @endif>Notaris</a></li>
+    </ul>
+
     <section class="card shadow-sm mb-4">
         <div class="card-body">
             <div class="table-responsive">
@@ -111,8 +116,9 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
         $(function () {
-            const endpoint = @json(route('admin.services.index'));
+            const endpoint = @json(route('admin.services.index', ['service_type' => $serviceType]));
             const nextCodeEndpoint = @json(route('admin.services.next-code'));
+            const activeServiceType = @json($serviceType);
             const csrf = $('meta[name="csrf-token"]').attr('content');
             let editingId = null;
             let originalType = null;
@@ -210,6 +216,8 @@
 
             $('#add-service').on('click', function () {
                 resetForm();
+                $('#service-type').val(activeServiceType);
+                refreshCodePreview();
                 $('#service-modal').modal('show');
             });
 

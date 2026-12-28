@@ -8,7 +8,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use App\Services\NotarisMonthlyReportDocument;
-use PhpOffice\PhpWord\IOFactory;
 use Yajra\DataTables\Facades\DataTables;
 
 class NotarisReportController extends Controller
@@ -39,11 +38,11 @@ class NotarisReportController extends Controller
     {
         $month = $request->validate(['month' => ['required', 'date_format:Y-m']])['month'];
         $deeds = $this->query($month)->get();
-        $word = $document->build($deeds, $month);
+        $path = $document->build($deeds, $month);
         $filename = 'Buku-Akta-Notaris-'.$month.'.docx';
-        return response()->streamDownload(function () use ($word) {
-            IOFactory::createWriter($word, 'Word2007')->save('php://output');
-        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->deleteFileAfterSend(true);
     }
 
     private function query(string $month)

@@ -27,6 +27,7 @@ Route::get('/staff', [DashboardController::class, 'staff'])->middleware(['auth',
 Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')->group(function () {
     Route::get('/', [RoleWorkspaceController::class, 'dashboard'])->name('dashboard');
     Route::get('/pemesanan', [NotarisOrderController::class, 'index'])->name('orders.index');
+    Route::post('/pemesanan/{order}/buku-akta', [NotarisOrderController::class, 'addToBook'])->name('orders.book-akta.store');
     Route::get('/pemesanan/tambah', [NotarisOrderController::class, 'create'])->name('orders.create');
     Route::post('/pemesanan', [NotarisOrderController::class, 'store'])->name('orders.store');
     Route::get('/pemesanan/{order}/edit', [NotarisOrderController::class, 'edit'])->name('orders.edit');
@@ -40,9 +41,14 @@ Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')
     Route::patch('/invoice/{invoice}', [NotarisInvoiceController::class, 'update'])->name('invoices.update');
     Route::post('/invoice/{invoice}/payments', [NotarisInvoiceController::class, 'addPayment'])->name('invoices.payments.store');
     Route::get('/lembar-kerja', [NotarisWorkSheetController::class, 'index'])->name('work-sheets.index');
+    Route::get('/lembar-kerja/berkas/{deedFile}', [NotarisWorkSheetController::class, 'previewFile'])->name('work-sheets.files.preview');
+    Route::patch('/lembar-kerja/berkas/{deedFile}', [NotarisWorkSheetController::class, 'updateFile'])->name('work-sheets.files.update');
+    Route::delete('/lembar-kerja/berkas/{deedFile}', [NotarisWorkSheetController::class, 'destroyFile'])->name('work-sheets.files.destroy');
+    Route::get('/lembar-kerja/{process}/qr.jpg', [NotarisWorkSheetController::class, 'downloadQr'])->name('work-sheets.qr');
+    Route::get('/lembar-kerja/{process}', [NotarisWorkSheetController::class, 'show'])->name('work-sheets.show');
     Route::get('/lembar-kerja/{process}/edit', [NotarisWorkSheetController::class, 'edit'])->name('work-sheets.edit');
     Route::patch('/lembar-kerja/{process}', [NotarisWorkSheetController::class, 'update'])->name('work-sheets.update');
-    Route::delete('/buku-akta/{deed}', [NotarisWorkSheetController::class, 'destroy'])->name('work-sheets.destroy');
+    Route::delete('/buku-akta/proses/{process}', [NotarisWorkSheetController::class, 'removeFromBook'])->name('work-sheets.process.destroy');
     Route::get('/laporan-bulanan', [NotarisReportController::class, 'index'])->name('reports.monthly');
     Route::get('/laporan-bulanan/unduh', [NotarisReportController::class, 'download'])->name('reports.monthly.download');
     Route::patch('/pemesanan/{order}/status', [NotarisOrderController::class, 'updateStatus'])->name('orders.status.update');

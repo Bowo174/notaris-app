@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Client;
 use App\Models\ClientFile;
+use App\Models\ClientProfile;
 use App\Models\Service;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,19 +19,51 @@ class ClientController extends Controller
 {
     public function index(Request $request): View|JsonResponse
     {
+        $serviceType = $request->validate([
+            'service_type' => ['nullable', Rule::in(['PPAT', 'Notaris'])],
+        ])['service_type'] ?? 'PPAT';
+
+        $profileQuery = ClientProfile::query()
+            ->select('client_profiles.*')
+            ->whereHas('orders.services', fn ($query) => $query->where('service_type', $serviceType))
+            ->with(['orders' => fn ($query) => $query
+                ->whereHas('services', fn ($service) => $service->where('service_type', $serviceType))
+                ->with('services:id,name,service_type')])
+            ->withCount(['orders as orders_count' => fn ($query) => $query
+                ->whereHas('services', fn ($service) => $service->where('service_type', $serviceType))]);
+
         if ($request->ajax()) {
-            return DataTables::eloquent(Client::query()->with(['service:id,name'])->withCount('files'))
-                ->addColumn('service_name', fn (Client $client) => $client->service?->name ?: $client->other_service ?: 'Layanan tidak tersedia')
-                ->addColumn('actions', fn (Client $client) => view('admin.clients.actions', compact('client'))->render())
-                ->rawColumns(['actions'])
+            return DataTables::eloquent($profileQuery)
+                ->addIndexColumn()
+                ->addColumn('client_display', fn (ClientProfile $client) => '<strong>'.e($client->name).'</strong><div class="small text-muted">NIK: '.e($client->nik ?: '-').'</div>')
+                ->addColumn('client_type_display', fn (ClientProfile $client) => $this->clientTypeLabel($client->client_type))
+                ->addColumn('services_display', fn (ClientProfile $client) => $client->orders
+                    ->flatMap(fn ($order) => $order->services->pluck('name'))->unique()->implode(', ') ?: '-')
+                ->filterColumn('services_display', function ($query, $keyword) use ($serviceType) {
+                    $query->whereHas('orders.services', fn ($service) => $service
+                        ->where('service_type', $serviceType)
+                        ->where('name', 'like', "%{$keyword}%"));
+                })
+                ->rawColumns(['client_display'])
                 ->toJson();
         }
 
-        return view('admin.clients.index', [
+        return view('admin.clients.registry', [
             'role' => 'Admin',
             'dashboardRoute' => 'admin.dashboard',
-            'services' => Service::query()->orderBy('name')->get(['id', 'name']),
+            'serviceType' => $serviceType,
         ]);
+    }
+
+    private function clientTypeLabel(?string $type): string
+    {
+        return [
+            'perorangan' => 'Perorangan',
+            'individu' => 'Perorangan',
+            'badan_usaha' => 'Badan usaha / badan hukum',
+            'lembaga_non_ahu' => 'Lembaga non-AHU',
+            'kuasa' => 'Kuasa',
+        ][$type ?? ''] ?? ($type ?: '-');
     }
 
     public function show(Client $client): JsonResponse

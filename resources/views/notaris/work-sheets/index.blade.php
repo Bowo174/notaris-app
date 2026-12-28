@@ -5,7 +5,7 @@
 <div class="mb-4"><h1 class="h3 text-gray-800 mb-1">Lembar Kerja Notaris</h1><p class="text-gray-600 mb-0">Lengkapi nomor dan data akta beserta para penghadap.</p></div>
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 <div class="table-responsive bg-white border rounded shadow-sm p-3"><table id="notaris-work-sheets-table" class="table table-bordered mb-0" style="width:100%">
-    <thead class="thead-light"><tr><th>No.</th><th>Pemesanan</th><th>Pemohon</th><th>Proses</th><th>Tanggal Akta</th><th>No. Bulanan</th><th>Sifat Akta</th><th>Penghadap</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody>
+    <thead class="thead-light"><tr><th>No.</th><th>Barcode</th><th>Pemesanan</th><th>Pemohon</th><th>Proses</th><th>Sifat Akta</th><th>Penghadap</th><th>Tanggal Akta</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody>
 </table></div>
 @endsection
 @push('scripts')
@@ -15,16 +15,16 @@
 <script>
 $(function () {
     $('#notaris-work-sheets-table').DataTable({
-        processing: true, serverSide: true, ajax: @json(route('notaris.work-sheets.index')), order: [[4, 'desc']],
+        processing: true, serverSide: true, ajax: @json(route('notaris.work-sheets.index')), order: [[7, 'desc']],
         columns: [
             { data: 'DT_RowIndex', orderable: false, searchable: false },
+            { data: 'qr_display', orderable: false, searchable: false, className: 'text-center' },
             { data: 'order_code', name: 'order.order_code' },
             { data: 'client_name', name: 'order.client_name_snapshot' },
             { data: 'process_display', name: 'process_display', orderable: false },
-            { data: 'deed_date_display', name: 'notarisDeed.deed_date' },
-            { data: 'monthly_number_display', name: 'notarisDeed.monthly_number' },
             { data: 'deed_nature_display', name: 'notarisDeed.deed_nature' },
             { data: 'appearers_display', name: 'appearers_display', orderable: false },
+            { data: 'deed_date_display', name: 'notarisDeed.deed_date' },
             { data: 'completion_status', orderable: false, searchable: false },
             { data: 'actions', orderable: false, searchable: false, className: 'text-nowrap' }
         ], pageLength: 10, lengthMenu: [[10, 25, 50], [10, 25, 50]],
@@ -34,7 +34,7 @@ $(function () {
         const form = this;
         if (form.dataset.confirmed === 'true') return;
         event.preventDefault();
-        const result = await Swal.fire({ icon: 'warning', title: 'Hapus data Buku Akta?', text: `Nomor bulanan ${form.dataset.deedNumber} beserta data penghadapnya akan dihapus. Data pemesanan dan invoice tetap tersimpan.`, showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', confirmButtonColor: '#c0392b' });
+        const result = await Swal.fire({ icon: 'warning', title: 'Hapus dari Buku Akta?', text: `Entri nomor bulanan ${form.dataset.deedNumber} dan data akta/penghadapnya akan dihapus. Data Pemesanan dan Invoice tetap tersimpan.`, showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal', confirmButtonColor: '#c0392b' });
         if (result.isConfirmed) { form.dataset.confirmed = 'true'; form.requestSubmit(); }
     });
 });

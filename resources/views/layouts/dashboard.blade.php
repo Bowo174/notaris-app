@@ -18,6 +18,9 @@
         .btn-primary { background-color: #174a45; border-color: #174a45; }
         .btn-primary:hover { background-color: #123d39; border-color: #123d39; }
         .sidebar-brand-text { font-size: .92rem; }
+        #accordionSidebar { position: sticky; top: 0; align-self: flex-start; height: 100vh; min-height: 100vh; overflow-y: auto; overflow-x: hidden; flex-shrink: 0; }
+        #workspaceServices .collapse-inner { max-height: min(65vh, 36rem); overflow-y: auto; }
+        #workspaceServices .collapse-item { height: auto; min-height: 2.25rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding-top: .55rem; padding-bottom: .55rem; }
         #accordionSidebar, #content-wrapper { transition-duration: .28s; transition-timing-function: ease; }
         .app-pdf-backdrop { position: fixed; inset: 0; z-index: 1089; background: rgba(0, 0, 0, .58); opacity: 0; visibility: hidden; transition: opacity .28s ease, visibility .28s ease; }
         .app-pdf-backdrop.open { opacity: 1; visibility: visible; }
@@ -216,6 +219,25 @@
             if (sidebar && document.body.classList.contains('sidebar-toggled')) {
                 sidebar.classList.add('toggled');
             }
+
+            const servicesLink = sidebar?.querySelector('[data-target="#workspaceServices"]');
+            const servicesMenu = document.getElementById('workspaceServices');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+
+            if (sidebar?.classList.contains('toggled') && servicesMenu?.classList.contains('show')) {
+                sidebarToggle?.click();
+                saveSidebarState();
+            }
+
+            servicesLink?.addEventListener('click', function (event) {
+                if (!sidebar?.classList.contains('toggled')) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                sidebarToggle?.click();
+                this.classList.remove('collapsed');
+                this.setAttribute('aria-expanded', 'true');
+                if (window.jQuery && servicesMenu) window.jQuery(servicesMenu).collapse('show');
+            }, true);
 
             document.getElementById('sidebarToggle')?.addEventListener('click', saveSidebarState);
             document.getElementById('sidebarToggleTop')?.addEventListener('click', saveSidebarState);
