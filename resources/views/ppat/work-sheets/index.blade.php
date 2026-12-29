@@ -227,7 +227,7 @@
                 scrollX: true,
                 ajax: {
                     url: @json(route('ppat.work-sheets.index')),
-                    data: function (data) { data.process_type = @json($processType); }
+                    data: function (data) { data.process_type = @json($processType); data.order_id = @json($orderId); }
                 },
                 order: [],
                 columns: [{

@@ -8,6 +8,8 @@
         #orders-table { width: 100% !important; }
         .order-status-control { min-width: 185px; }
         .order-actions { white-space: nowrap; display: flex; justify-content: center; gap: .35rem; }
+        .ppat-work-sheet-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; min-width: 140px; }
+        .ppat-work-sheet-button { min-width: 138px; text-align: left; white-space: nowrap; }
         .edit-order-modal .modal-dialog { max-width: 980px; }
         .edit-order-modal .modal-body { max-height: calc(100vh - 200px); overflow-y: auto; }
         .order-service-options { max-height: 180px; overflow-y: auto; }

@@ -87,6 +87,7 @@ Route::middleware(['auth', 'role:PPAT'])->prefix('ppat')->name('ppat.')->group(f
     Route::get('/pemesanan/cari-client', [PpatOrderController::class, 'searchClients'])->name('orders.clients.search');
     Route::post('/pemesanan', [PpatOrderController::class, 'store'])->name('orders.store');
     Route::patch('/pemesanan/{order}', [PpatOrderController::class, 'update'])->name('orders.update');
+    Route::post('/pemesanan/{order}/lembar-kerja/{processType}', [PpatOrderController::class, 'enableWorkSheets'])->name('orders.work-sheets.enable');
     Route::delete('/pemesanan/{order}', [PpatOrderController::class, 'destroy'])->name('orders.destroy');
     Route::patch('/pemesanan/{order}/status', [PpatOrderController::class, 'updateStatus'])->name('orders.status.update');
     Route::patch('/pemesanan/{order}/requirements-status', [PpatOrderController::class, 'updateRequirementsStatus'])->name('orders.requirements-status.update');

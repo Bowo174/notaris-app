@@ -29,7 +29,8 @@ class PpatOrderController extends Controller
                 $query->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
                     ->orWhere(fn ($custom) => $custom->whereNull('service_id')->whereNotNull('other_service'));
             })
-            ->with(['services:id,name,code', 'processes', 'workSheets:id,order_id,order_process_id,service_name_snapshot', 'workSheets.orderProcess:id,process_type', 'files:id,order_id,label,original_name'])
+            ->with(['services:id,name,code', 'processes.service:id,service_type', 'workSheets:id,order_id,order_process_id,service_name_snapshot', 'workSheets.orderProcess:id,process_type', 'files:id,order_id,label,original_name'])
+            ->withCount('invoices')
             ->withCount('files');
 
         if ($request->ajax()) {
@@ -45,19 +46,7 @@ class PpatOrderController extends Controller
                 ])->values()->all())
                 ->addColumn('order_files', fn (Order $order) => $order->files->map->only(['id', 'label', 'original_name'])->values()->all())
                 ->addColumn('internal_notes', fn (Order $order) => $order->internal_notes)
-                ->addColumn('work_sheet_control', function (Order $order) {
-                    if ($order->workSheets->isEmpty()) {
-                        return '<span class="text-muted">Belum tersedia</span>';
-                    }
-
-                    return $order->workSheets->map(function ($sheet) {
-                        $processType = $sheet->orderProcess?->process_type ?: 'Akta';
-                        $label = trim(($processType === 'Non-Akta' ? 'Non-Akta · ' : '').($sheet->service_name_snapshot ?: 'Lembar Kerja'));
-
-                        return '<a class="btn btn-sm btn-outline-primary mb-1" href="'.e(route('ppat.work-sheets.edit', ['workSheet' => $sheet->id, 'process_type' => $processType])).'" title="Lengkapi lembar kerja">'
-                            .'<i class="fas fa-pen mr-1" aria-hidden="true"></i>'.e($label).'</a>';
-                    })->implode(' ');
-                })
+                ->addColumn('work_sheet_control', fn (Order $order) => $this->workSheetControl($order))
                 ->addColumn('actions', fn (Order $order) => view('ppat.orders.actions', compact('order'))->render())
                 ->editColumn('created_at', fn (Order $order) => $order->created_at->format('d/m/Y'))
                 ->rawColumns(['status_control', 'actions', 'processes_display', 'work_sheet_control'])
@@ -68,6 +57,44 @@ class PpatOrderController extends Controller
             'statuses' => Order::STATUSES,
             'services' => Service::query()->where('service_type', 'PPAT')->orderBy('name')->get(['id', 'code', 'name']),
         ]);
+    }
+
+    public function enableWorkSheets(Order $order, string $processType): RedirectResponse
+    {
+        abort_unless($this->isPpatOrder($order), 404);
+        abort_unless(in_array($processType, ['Akta', 'Non-Akta'], true), 404);
+
+        if (! $order->invoices()->exists()) {
+            throw ValidationException::withMessages(['order' => 'Buat Invoice terlebih dahulu sebelum menambahkan proses ke Lembar Kerja.']);
+        }
+
+        $processes = $order->processes()->with('service')
+            ->where('process_type', $processType)
+            ->when($processType === 'Akta', fn ($query) => $query->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT')))
+            ->when($processType === 'Non-Akta', fn ($query) => $query->whereNull('service_id'))
+            ->get();
+        abort_if($processes->isEmpty(), 404);
+
+        DB::transaction(function () use ($order, $processes, $processType) {
+            foreach ($processes as $process) {
+                $process->update(['book_entry_enabled' => true]);
+                if ($process->workSheet()->exists()) continue;
+
+                $isAjb = $processType === 'Akta' && $this->nameIsAjb($process->name_snapshot);
+                $process->workSheet()->create([
+                    'order_id' => $order->id,
+                    'service_id' => $process->service_id,
+                    'service_name_snapshot' => $process->name_snapshot,
+                    'parties' => $isAjb ? array_values(array_filter([
+                        filled($order->seller_name) ? ['people' => [['name' => $order->seller_name]]] : null,
+                        filled($order->buyer_name) ? ['people' => [['name' => $order->buyer_name]]] : null,
+                    ])) : null,
+                    'completion_status' => 'Belum lengkap',
+                ]);
+            }
+        });
+
+        return back()->with('success', 'Proses '.$processType.' berhasil ditambahkan ke Lembar Kerja.');
     }
 
     public function create(): View
@@ -456,6 +483,40 @@ class PpatOrderController extends Controller
             e($process->process_type),
             e($process->name_snapshot),
         ))->implode('<br>');
+    }
+
+    private function workSheetControl(Order $order): string
+    {
+        $processes = $order->processes->filter(function (OrderProcess $process) {
+            if ($process->process_type === 'Akta') return $process->service?->service_type === 'PPAT';
+            return $process->process_type === 'Non-Akta' && $process->service_id === null;
+        });
+        if ($processes->isEmpty()) return '<span class="text-muted">-</span>';
+        if ((int) $order->invoices_count === 0) return '<span class="badge badge-secondary">Menunggu Invoice</span>';
+
+        $buttons = [];
+        foreach (['Akta', 'Non-Akta'] as $type) {
+            $group = $processes->where('process_type', $type);
+            if ($group->isEmpty()) continue;
+
+            $sheets = $order->workSheets->whereIn('order_process_id', $group->pluck('id'));
+            $ready = $group->every(fn (OrderProcess $process) => $process->book_entry_enabled)
+                && $sheets->count() === $group->count();
+
+            if (! $ready) {
+                $buttons[] = '<form method="POST" action="'.e(route('ppat.orders.work-sheets.enable', ['order' => $order->id, 'processType' => $type])).'">'
+                    .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
+                    .'<button type="submit" class="btn btn-sm btn-outline-primary ppat-work-sheet-button"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Buat '.$type.'</button></form>';
+                continue;
+            }
+
+            $target = $sheets->count() === 1
+                ? route('ppat.work-sheets.edit', ['workSheet' => $sheets->first()->id, 'process_type' => $type])
+                : route('ppat.work-sheets.index', ['process_type' => $type, 'order_id' => $order->id]);
+            $buttons[] = '<a href="'.e($target).'" class="btn btn-sm btn-primary ppat-work-sheet-button"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Lengkapi '.$type.'</a>';
+        }
+
+        return '<div class="ppat-work-sheet-actions">'.implode('', $buttons).'</div>';
     }
 
     private function servicePivotData(Collection $services): array

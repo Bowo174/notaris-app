@@ -42,7 +42,9 @@ class PpatWorkSheetController extends Controller
                         });
                     });
             });
-        $query->whereHas('orderProcess', fn ($process) => $process->where('process_type', $processType));
+        $query->whereHas('orderProcess', fn ($process) => $process->where('process_type', $processType)->where('book_entry_enabled', true));
+        $orderId = $request->integer('order_id') ?: null;
+        if ($orderId) $query->where('work_sheets.order_id', $orderId);
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)
@@ -72,6 +74,7 @@ class PpatWorkSheetController extends Controller
             'role' => 'PPAT',
             'dashboardRoute' => 'ppat.dashboard',
             'processType' => $processType,
+            'orderId' => $orderId,
         ]);
     }
 
@@ -444,7 +447,10 @@ class PpatWorkSheetController extends Controller
 
         $processType = $workSheet->orderProcess?->process_type ?: 'Akta';
         $paths = $workSheet->files->pluck('path')->all();
-        DB::transaction(fn () => $workSheet->delete());
+        DB::transaction(function () use ($workSheet) {
+            $workSheet->delete();
+            $workSheet->orderProcess?->update(['book_entry_enabled' => false]);
+        });
         Storage::disk('local')->delete($paths);
 
         return redirect()->route('ppat.work-sheets.index', ['process_type' => $processType])
