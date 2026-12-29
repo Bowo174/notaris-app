@@ -1,4 +1,4 @@
-@extends('layouts.dashboard', ['role' => 'Notaris', 'workspaceRoute' => 'notaris', 'dashboardRoute' => 'notaris.dashboard'])
+@extends('layouts.dashboard', ['role' => $role ?? 'Notaris', 'workspaceRoute' => $workspaceRoute ?? 'notaris', 'dashboardRoute' => $dashboardRoute ?? 'notaris.dashboard'])
 @section('title', 'Lengkapi Buku Akta')
 @section('content')
 <div class="mb-4">
@@ -17,7 +17,7 @@
     ])->all() ?? [];
     $people = old('appearers', $savedPeople ?: [[ 'name' => '', 'birth_place' => '', 'birth_date' => '', 'occupation' => '', 'nik' => '', 'address' => '' ]]);
 @endphp
-<form method="POST" action="{{ route('notaris.work-sheets.update',$process) }}" class="bg-white border rounded shadow-sm p-4" enctype="multipart/form-data">
+<form method="POST" action="{{ ($staffMode ?? false) ? route('staff.work-sheets.update', ['workspace' => 'notaris', 'source' => $process->id]) : route('notaris.work-sheets.update',$process) }}" class="bg-white border rounded shadow-sm p-4" enctype="multipart/form-data">
     @csrf @method('PATCH')
     <details open class="border rounded p-3 mb-4">
     <summary class="h5 font-weight-bold mb-3">Data Akta dan Status Berkas</summary>
@@ -61,11 +61,11 @@
             @forelse ($process->notarisDeed?->files ?? [] as $file)
                 @php($isPdf = strtolower(pathinfo($file->original_name, PATHINFO_EXTENSION)) === 'pdf')
                 <div class="border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between notaris-deed-file" data-file-id="{{ $file->id }}">
-                    <a class="mr-3" href="{{ route('notaris.work-sheets.files.preview', $file) }}" @if ($isPdf) data-pdf-preview data-pdf-preview-title="{{ $file->label }}" @else target="_blank" rel="noopener" @endif>
+                    <a class="mr-3" href="{{ ($staffMode ?? false) ? route('staff.work-sheets.files.preview', ['workspace' => 'notaris', 'file' => $file->id]) : route('notaris.work-sheets.files.preview', $file) }}" @if ($isPdf) data-pdf-preview data-pdf-preview-title="{{ $file->label }}" @else target="_blank" rel="noopener" @endif>
                         <strong class="d-block managed-file-label">{{ $file->label }}</strong>
                         <small class="text-muted managed-file-original">{{ $file->original_name }} · {{ number_format($file->size / 1024, 0) }} KB</small>
                     </a>
-                    <span class="btn-group btn-group-sm mt-2 mt-sm-0">
+                    <span class="btn-group btn-group-sm mt-2 mt-sm-0 {{ ($staffMode ?? false) ? 'd-none' : '' }}">
                         <button type="button" class="btn btn-outline-primary js-rename-notaris-deed-file" data-update-url="{{ route('notaris.work-sheets.files.update', $file) }}" title="Ubah nama berkas" aria-label="Ubah nama berkas"><i class="fas fa-pen" aria-hidden="true"></i></button>
                         <button type="button" class="btn btn-outline-danger js-delete-notaris-deed-file" data-delete-url="{{ route('notaris.work-sheets.files.destroy', $file) }}" title="Hapus berkas" aria-label="Hapus berkas"><i class="fas fa-trash" aria-hidden="true"></i></button>
                     </span>
@@ -78,7 +78,8 @@
         <small class="form-text text-muted">Berkas baru tersimpan bersama data akta. Nama berkas lama dapat diubah atau dihapus langsung.</small>
     </section>
     </details>
-    <div class="d-flex justify-content-end"><a class="btn btn-light mr-2" href="{{ route('notaris.work-sheets.index') }}">Kembali</a><button class="btn btn-primary"><i class="fas fa-save mr-1" aria-hidden="true"></i>Simpan Data Akta</button></div>
+    @if ($staffMode ?? false)<div class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" id="staff-validation-confirmed" name="staff_validation_confirmed" value="1" required><label class="custom-control-label" for="staff-validation-confirmed">Saya sudah memeriksa data dan siap mengirimkannya ke Buku Akta Notaris.</label></div>@endif
+    <div class="d-flex justify-content-end"><a class="btn btn-light mr-2" href="{{ ($staffMode ?? false) ? route('staff.work-sheets.index') : route('notaris.work-sheets.index') }}">Kembali</a><button class="btn btn-primary"><i class="fas fa-save mr-1" aria-hidden="true"></i>{{ ($staffMode ?? false) ? 'Validasi & Kirim ke Notaris' : 'Simpan Data Akta' }}</button></div>
 </form>
 <template id="appearer-template">
     <div class="appearer-row border-bottom pb-3 mb-3">

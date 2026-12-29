@@ -3,13 +3,13 @@
 @section('content')
 @php($isDeed = $processType === 'Akta')
 <div class="mb-4">
-    <a href="{{ route('ppat.work-sheets.index') }}" class="small">← Kembali ke Lembar Kerja</a>
+    <a href="{{ ($staffMode ?? false) ? route('staff.work-sheets.index') : route('ppat.work-sheets.index') }}" class="small">← Kembali ke Lembar Kerja</a>
     <h1 class="h3 mt-2">Lengkapi Lembar Kerja</h1>
     <p class="text-muted">{{ $sheet->order?->client_name_snapshot }} · {{ $sheet->order?->title }}</p>
 </div>
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
-<form method="post" action="{{ route('ppat.work-sheets.update', $sheet) }}" enctype="multipart/form-data" id="worksheet-form" novalidate>
+<form method="post" action="{{ ($staffMode ?? false) ? route('staff.work-sheets.update', ['workspace' => 'ppat', 'source' => $sheet->id]) : route('ppat.work-sheets.update', $sheet) }}" enctype="multipart/form-data" id="worksheet-form" novalidate>
     @csrf @method('PATCH')
     <input type="hidden" name="process_type" value="{{ $processType }}">
     <section class="card shadow-sm mb-4"><div class="card-body">
@@ -60,7 +60,8 @@
         <div id="other-documents"></div><button type="button" class="btn btn-sm btn-outline-primary" id="add-other-file">+ Tambah berkas lainnya</button>
         <small class="d-block text-muted mt-2">PDF, DOC, atau DOCX; maksimal 10 MB per file dan 20 file per penyimpanan. Simpan untuk melanjutkan unggahan berikutnya.</small>
     </div></section>
-    <button class="btn btn-primary mb-4" type="submit"><i class="fas fa-save mr-1"></i>Simpan lembar kerja</button>
+    @if ($staffMode ?? false)<div class="custom-control custom-checkbox mb-3"><input class="custom-control-input" type="checkbox" id="staff-validation-confirmed" name="staff_validation_confirmed" value="1" required><label class="custom-control-label" for="staff-validation-confirmed">Saya sudah memeriksa data dan siap mengirimkannya ke Lembar Kerja PPAT.</label></div>@endif
+    <button class="btn btn-primary mb-4" type="submit"><i class="fas fa-save mr-1"></i>{{ ($staffMode ?? false) ? 'Validasi & Kirim ke PPAT' : 'Simpan lembar kerja' }}</button>
 </form>
 <div class="person-drawer-backdrop" id="drawer-backdrop"></div><aside class="person-drawer" id="person-drawer" aria-label="Dokumen pihak">
     <div class="d-flex justify-content-between align-items-center mb-4"><h2 class="h5 mb-0" id="drawer-title">Dokumen pihak</h2><button type="button" class="btn btn-sm btn-light" id="close-drawer" aria-label="Tutup">✕</button></div>
@@ -88,13 +89,13 @@
  const initial=isDeed?rawInitial:[{people:rawInitial.flatMap(group=>legacy(group))}];
  let partyCount=0,docCount=0,activePerson=null;
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
- const fileUrl=id=>`${@json(url('/ppat/lembar-kerja/berkas'))}/${encodeURIComponent(id)}`;
+ const staffMode=@json($staffMode ?? false),fileUrl=id=>`${@json(($staffMode ?? false) ? url('/staff/lembar-kerja/berkas/ppat') : url('/ppat/lembar-kerja/berkas'))}/${encodeURIComponent(id)}`;
  function addManagedFile(container,file,prepend=false){
   const item=document.createElement('div');item.className='border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between';item.dataset.fileId=file.id;
   const info=document.createElement('a');info.className='mr-3';info.href=fileUrl(file.id);if(String(file.original_name||'').toLowerCase().endsWith('.pdf')){info.dataset.pdfPreview='';info.dataset.pdfPreviewTitle=file.label||file.original_name||'Pratinjau PDF'}else{info.target='_blank';info.rel='noopener'}
   const label=document.createElement('strong');label.className='d-block managed-file-label';label.textContent=file.label||'';
   const original=document.createElement('small');original.className='text-muted d-block managed-file-original';original.textContent=file.original_name||'';info.append(label,original);
-  const actions=document.createElement('span');actions.className='btn-group btn-group-sm';
+  const actions=document.createElement('span');actions.className='btn-group btn-group-sm'+(staffMode?' d-none':'');
   const rename=document.createElement('button');rename.type='button';rename.className='btn btn-outline-primary js-rename-sheet-file';rename.title='Ubah nama berkas';rename.setAttribute('aria-label','Ubah nama berkas');rename.innerHTML='<i class="fas fa-pen" aria-hidden="true"></i>';
   const remove=document.createElement('button');remove.type='button';remove.className='btn btn-outline-danger js-delete-sheet-file';remove.title='Hapus berkas';remove.setAttribute('aria-label','Hapus berkas');remove.innerHTML='<i class="fas fa-trash" aria-hidden="true"></i>';
   actions.append(rename,remove);item.append(info,actions);prepend?container.prepend(item):container.append(item);return item;
@@ -131,7 +132,7 @@
  <div class="form-group col-md-6 person-birth-place"><label>Tempat lahir</label><input class="form-control" name="parties[${partyIndex}][people][${i}][birth_place]" value="${esc(data.birth_place||data.birth_info)}"></div><div class="form-group col-md-6 person-birth-date"><label>Tanggal lahir</label><input type="date" class="form-control" name="parties[${partyIndex}][people][${i}][birth_date]" value="${esc(data.birth_date)}"></div>
  <div class="form-group col-md-6 person-establishment-document"><label>SK Pendirian/Perubahan</label><input class="form-control" name="parties[${partyIndex}][people][${i}][establishment_document]" value="${esc(data.establishment_document)}"></div><div class="form-group col-md-6 person-establishment-date"><label>Tanggal Pendirian / Perubahan</label><input type="date" class="form-control" name="parties[${partyIndex}][people][${i}][establishment_date]" value="${esc(data.establishment_date)}"></div><div class="form-group col-md-6 person-business-license"><label>NIB / perizinan lainnya</label><input class="form-control business-license-input" name="parties[${partyIndex}][people][${i}][business_license]" value="${esc(data.business_license)}" maxlength="15"></div>
  <div class="form-group col-md-6"><label>NIK / nomor identitas</label><input class="form-control identity-input" name="parties[${partyIndex}][people][${i}][identity]" value="${esc(data.identity)}" inputmode="numeric" maxlength="16" pattern="[0-9]{1,16}" title="NIK harus berupa angka dan maksimal 16 digit"></div><div class="form-group col-md-6"><label>Alamat</label><input class="form-control" name="parties[${partyIndex}][people][${i}][address]" value="${esc(data.address)}"></div></div>
- <button type="button" class="btn btn-sm btn-outline-secondary person-docs">Lengkapi dokumen</button> <span class="small text-muted doc-count">${(data.documents||[]).length} berkas tersimpan</span>`;
+ <button type="button" class="btn btn-sm btn-outline-secondary person-docs ${staffMode?'d-none':''}">Lengkapi dokumen</button> <span class="small text-muted doc-count">${(data.documents||[]).length} berkas tersimpan</span>`;
   card.querySelector('select').value=data.type||'';card.querySelector('.identity-input').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,16)});card.querySelector('.business-license-input').addEventListener('input',e=>{e.target.value=e.target.value.slice(0,15)});const togglePersonFields=()=>{const legal=['badan_usaha','lembaga_non_ahu'].includes(card.querySelector('select').value);card.querySelector('.person-birth-place').classList.toggle('d-none',legal);card.querySelector('.person-birth-date').classList.toggle('d-none',legal);card.querySelector('.person-establishment-document').classList.toggle('d-none',!legal);card.querySelector('.person-establishment-date').classList.toggle('d-none',!legal);card.querySelector('.person-business-license').classList.toggle('d-none',!legal)};card.querySelector('select').addEventListener('change',togglePersonFields);togglePersonFields();card.dataset.party=partyIndex;card.dataset.person=i;card.dataset.saved=JSON.stringify(data.documents||[]);card.querySelector('.remove-person').onclick=()=>{card.remove();container.dispatchEvent(new Event('peoplechange'))};card.querySelector('.person-docs').onclick=()=>openDrawer(card);container.append(card); }
  function addParty(data={}) {const pi=partyCount++, section=document.createElement('div');section.className='party-card';const groupLabel=isDeed?`Pihak ${pi+1}`:'Daftar Orang';section.innerHTML=`<div class="d-flex justify-content-between"><h3 class="h6 mb-3">${groupLabel}</h3>${isDeed?'<button type="button" class="btn btn-sm btn-link text-danger remove-party">Hapus pihak</button>':''}</div><div class="people"></div><button type="button" class="btn btn-sm btn-outline-secondary add-person">+ Tambah orang</button><span class="small text-muted ml-2 person-limit d-none">${isDeed?'Maksimal 4 orang per pihak.':'Batas 50 orang tercapai.'}</span>`;const people=section.querySelector('.people'),addPersonButton=section.querySelector('.add-person'),limitMessage=section.querySelector('.person-limit'),updatePersonLimit=()=>{const reached=people.querySelectorAll('.person-card').length>=maxPeople;addPersonButton.disabled=reached;limitMessage.classList.toggle('d-none',!reached)};(data.people||[]).slice(0,maxPeople).forEach((p,personIndex)=>{p.documents=existingFiles.filter(f=>f.category===`party_${pi}_person_${personIndex}`);addPerson(people,pi,p)});addPersonButton.onclick=()=>{addPerson(people,pi);updatePersonLimit()};people.addEventListener('peoplechange',updatePersonLimit);section.querySelector('.remove-party')?.addEventListener('click',()=>section.remove());root.append(section);updatePersonLimit(); }
  initial.forEach(addParty);document.getElementById('add-party')?.addEventListener('click',()=>addParty({people:[{}]}));

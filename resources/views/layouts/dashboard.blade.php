@@ -50,15 +50,24 @@
                 <span class="sidebar-brand-text mx-2">{{ $role }}</span>
             </a>
             <hr class="sidebar-divider my-0">
-            <li class="nav-item {{ request()->routeIs($dashboardRoute) ? 'active' : '' }}">
-                <a class="nav-link" href="{{ route($dashboardRoute) }}"><i class="fas fa-fw fa-tachometer-alt"></i><span>Dashboard</span></a>
-            </li>
+            @if ($role !== 'Staff')
+                <li class="nav-item {{ request()->routeIs($dashboardRoute) ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route($dashboardRoute) }}"><i class="fas fa-fw fa-tachometer-alt"></i><span>Dashboard</span></a>
+                </li>
+            @endif
             @if ($role === 'Admin')
                 <li class="nav-item {{ request()->routeIs('admin.services.*') ? 'active' : '' }}">
                     <a class="nav-link" href="{{ route('admin.services.index') }}"><i class="fas fa-fw fa-concierge-bell"></i><span>Layanan</span></a>
                 </li>
                 <li class="nav-item {{ request()->routeIs('admin.clients.*') ? 'active' : '' }}">
                     <a class="nav-link" href="{{ route('admin.clients.index') }}"><i class="fas fa-fw fa-address-book"></i><span>Data Client</span></a>
+                </li>
+                <li class="nav-item {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('admin.users.index') }}"><i class="fas fa-fw fa-users-cog"></i><span>Akun &amp; Role</span></a>
+                </li>
+                <li class="nav-item {{ request()->routeIs('admin.backup.*') ? 'active' : '' }}">
+                    <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#adminBackups" aria-expanded="{{ request()->routeIs('admin.backup.*') ? 'true' : 'false' }}" aria-controls="adminBackups"><i class="fas fa-fw fa-download"></i><span>Backup Data</span></a>
+                    <div id="adminBackups" class="collapse {{ request()->routeIs('admin.backup.*') ? 'show' : '' }}"><div class="bg-white py-2 collapse-inner rounded"><h6 class="collapse-header">Pilih layanan</h6><a class="collapse-item" href="{{ route('admin.backup.download', ['workspace' => 'PPAT']) }}">Backup PPAT</a><a class="collapse-item" href="{{ route('admin.backup.download', ['workspace' => 'Notaris']) }}">Backup Notaris</a></div></div>
                 </li>
             @elseif (in_array($role, ['Notaris', 'PPAT'], true))
                 @if ($role === 'PPAT')
@@ -108,6 +117,13 @@
                     <a class="nav-link" href="{{ route($workspaceRoute . '.clients.index') }}"><i class="fas fa-fw fa-address-book"></i><span>Data Client</span></a>
                 </li>
                 @endif
+            @elseif ($role === 'Staff')
+                <li class="nav-item {{ request()->routeIs('staff.tasks.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('staff.tasks.index') }}"><i class="fas fa-fw fa-tasks"></i><span>Task</span></a>
+                </li>
+                <li class="nav-item {{ request()->routeIs('staff.work-sheets.*') ? 'active' : '' }}">
+                    <a class="nav-link" href="{{ route('staff.work-sheets.index') }}"><i class="fas fa-fw fa-file-signature"></i><span>Data Lembar Kerja</span></a>
+                </li>
             @endif
             <hr class="sidebar-divider">
             <div class="sidebar-heading">Akun</div>
@@ -158,6 +174,55 @@
     <script src="{{ asset('template_dashboard/vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
     <script src="{{ asset('template_dashboard/vendor/jquery-easing/jquery.easing.min.js') }}"></script>
     <script src="{{ asset('template_dashboard/js/sb-admin-2.min.js') }}"></script>
+    @if ($role === 'Admin')
+        <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+        <script>
+            (() => {
+                let backupConfirmationOpen = false;
+                document.addEventListener('click', async event => {
+                    const link = event.target.closest('a[href*="/admin/backup?"]');
+                    if (!link) return;
+                    event.preventDefault();
+                    if (backupConfirmationOpen || link.dataset.backupPending === 'true') return;
+                    backupConfirmationOpen = true;
+                    link.dataset.backupPending = 'true';
+                    link.classList.add('disabled');
+                    let startedDownload = false;
+                    try {
+                        const result = await Swal.fire({
+                            icon: 'question',
+                            title: 'Unduh backup?',
+                            text: 'Sistem akan menyiapkan arsip data dan berkas '+(new URL(link.href).searchParams.get('workspace') || '')+'. Proses ini bisa memerlukan waktu.',
+                            showCancelButton: true,
+                            confirmButtonText: 'Ya, siapkan backup',
+                            cancelButtonText: 'Batal',
+                            confirmButtonColor: '#174a45',
+                            allowOutsideClick: false
+                        });
+                        if (!result.isConfirmed) return;
+                        const frame = document.createElement('iframe');
+                        frame.hidden = true;
+                        frame.src = link.href;
+                        document.body.appendChild(frame);
+                        startedDownload = true;
+                        window.setTimeout(() => frame.remove(), 120000);
+                    } finally {
+                        if (startedDownload) {
+                            window.setTimeout(() => {
+                                backupConfirmationOpen = false;
+                                link.dataset.backupPending = 'false';
+                                link.classList.remove('disabled');
+                            }, 5000);
+                        } else {
+                            backupConfirmationOpen = false;
+                            link.dataset.backupPending = 'false';
+                            link.classList.remove('disabled');
+                        }
+                    }
+                });
+            })();
+        </script>
+    @endif
     <script>
         (() => {
             const drawer = document.getElementById('app-pdf-drawer');

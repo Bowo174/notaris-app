@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Admin\ClientController;
 use App\Http\Controllers\Admin\ServiceController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\BackupController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PpatOrderController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\NotarisInvoiceController;
 use App\Http\Controllers\NotarisWorkSheetController;
 use App\Http\Controllers\NotarisReportController;
 use App\Http\Controllers\RoleWorkspaceController;
+use App\Http\Controllers\StaffWorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', DashboardController::class)->middleware('auth')->name('home');
@@ -23,6 +26,16 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->midd
 
 Route::get('/admin', [DashboardController::class, 'admin'])->middleware(['auth', 'role:Admin'])->name('admin.dashboard');
 Route::get('/staff', [DashboardController::class, 'staff'])->middleware(['auth', 'role:Staff'])->name('staff.dashboard');
+Route::middleware(['auth', 'role:Staff'])->prefix('staff')->name('staff.')->group(function () {
+    Route::get('/task', [StaffWorkspaceController::class, 'tasks'])->name('tasks.index');
+    Route::get('/lembar-kerja', [StaffWorkspaceController::class, 'workSheets'])->name('work-sheets.index');
+    Route::get('/lembar-kerja/berkas/{workspace}/{file}', [StaffWorkspaceController::class, 'previewFile'])
+        ->whereIn('workspace', ['ppat', 'notaris'])->whereNumber('file')->name('work-sheets.files.preview');
+    Route::get('/lembar-kerja/{workspace}/{source}/edit', [StaffWorkspaceController::class, 'edit'])
+        ->whereIn('workspace', ['ppat', 'notaris'])->whereNumber('source')->name('work-sheets.edit');
+    Route::patch('/lembar-kerja/{workspace}/{source}', [StaffWorkspaceController::class, 'update'])
+        ->whereIn('workspace', ['ppat', 'notaris'])->whereNumber('source')->name('work-sheets.update');
+});
 
 Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')->group(function () {
     Route::get('/', [RoleWorkspaceController::class, 'dashboard'])->name('dashboard');
@@ -103,6 +116,13 @@ Route::middleware(['auth', 'role:PPAT'])->prefix('ppat')->name('ppat.')->group(f
 });
 
 Route::middleware(['auth', 'role:Admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/backup', [BackupController::class, 'download'])->middleware('throttle:3,1')->name('backup.download');
+    Route::get('/akun', [UserController::class, 'index'])->name('users.index');
+    Route::post('/akun', [UserController::class, 'store'])->name('users.store');
+    Route::get('/akun/{user}', [UserController::class, 'show'])->whereNumber('user')->name('users.show');
+    Route::put('/akun/{user}', [UserController::class, 'update'])->whereNumber('user')->name('users.update');
+    Route::delete('/akun/{user}', [UserController::class, 'destroy'])->whereNumber('user')->name('users.destroy');
+
     Route::get('/layanan', [ServiceController::class, 'index'])->name('services.index');
     Route::get('/layanan/kode-berikutnya', [ServiceController::class, 'nextCode'])->name('services.next-code');
     Route::post('/layanan', [ServiceController::class, 'store'])->name('services.store');

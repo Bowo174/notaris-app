@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Service;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Models\OrderProcess;
 use App\Models\WorkSheet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,11 +29,11 @@ class RoleWorkspaceController extends Controller
         $servicesQuery->withCount($role === 'PPAT' ? ['workOrders as orders_count'] : 'clients');
         $services = $servicesQuery->get();
 
-        $orderCount = $role === 'PPAT'
-            ? $this->ppatOrders()->count()
-            : null;
-
-        $analytics = $role === 'PPAT' ? $this->ppatAnalytics($request) : null;
+        $analytics = match ($role) {
+            'PPAT' => $this->ppatAnalytics($request),
+            'Notaris' => $this->notarisAnalytics($request),
+        };
+        $orderCount = $analytics['orderCount'];
 
         return view('workspace.dashboard', $context + ['services' => $services, 'orderCount' => $orderCount, 'analytics' => $analytics]);
     }
@@ -89,6 +90,85 @@ class RoleWorkspaceController extends Controller
             'serviceTypes' => $types->values(),
             'recentOrders' => $recentOrders,
         ];
+    }
+
+    private function notarisAnalytics(Request $request): array
+    {
+        $filters = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $start = isset($filters['start_date']) ? CarbonImmutable::parse($filters['start_date'])->startOfDay() : CarbonImmutable::now()->subMonths(11)->startOfMonth();
+        $end = isset($filters['end_date']) ? CarbonImmutable::parse($filters['end_date'])->endOfDay() : CarbonImmutable::now()->endOfDay();
+        abort_if($start->gt($end), 422, 'Tanggal mulai harus sebelum tanggal akhir.');
+
+        $months = [];
+        $cursor = $start->startOfMonth();
+        while ($cursor->lte($end)) {
+            $months[$cursor->format('Y-m')] = ['label' => $this->monthLabel($cursor), 'orders' => 0, 'worksheets' => 0, 'billed' => 0, 'paid' => 0];
+            $cursor = $cursor->addMonth();
+        }
+
+        $orders = $this->notarisOrders()->whereBetween('orders.created_at', [$start, $end]);
+        $bookEntries = $this->notarisBookEntries()->whereBetween('order_processes.created_at', [$start, $end]);
+        $invoices = $this->notarisInvoices()->whereBetween('invoices.invoice_date', [$start->toDateString(), $end->toDateString()]);
+        $payments = InvoicePayment::query()
+            ->whereHas('invoice.order', fn (Builder $order) => $this->whereOrderServiceType($order, 'Notaris'))
+            ->whereBetween('payment_date', [$start->toDateString(), $end->toDateString()]);
+
+        foreach ($this->monthlyCounts(clone $orders, 'orders.created_at') as $row) $months[$row->period]['orders'] = (int) $row->total;
+        foreach ($this->monthlyCounts(clone $bookEntries, 'order_processes.created_at') as $row) $months[$row->period]['worksheets'] = (int) $row->total;
+        foreach ($this->monthlySums(clone $invoices, 'invoices.invoice_date', 'invoices.total_amount') as $row) $months[$row->period]['billed'] = (int) $row->total;
+        foreach ($this->monthlyPaymentSums(clone $payments) as $row) $months[$row->period]['paid'] = (int) $row->total;
+
+        $invoiceRows = (clone $invoices)->withSum('payments', 'amount')->get(['invoices.id', 'invoices.total_amount']);
+        $statusRows = (clone $bookEntries)
+            ->leftJoin('notaris_deeds', 'notaris_deeds.order_process_id', '=', 'order_processes.id')
+            ->selectRaw("COALESCE(notaris_deeds.file_status, 'Drafting') as label, COUNT(*) as total")
+            ->groupBy('label')->get();
+        $orderStatusRows = (clone $orders)->selectRaw("COALESCE(orders.status, 'Belum diatur') as label, COUNT(*) as total")
+            ->groupBy('label')->get();
+        $types = (clone $bookEntries)->selectRaw("COALESCE(order_processes.name_snapshot, 'Layanan lain') as label, COUNT(*) as total")
+            ->groupBy('label')->orderByDesc('total')->limit(8)->get();
+        $recentOrders = $this->notarisOrders()->with(['processes.service'])->whereBetween('orders.created_at', [$start, $end])
+            ->latest('orders.created_at')->limit(8)->get();
+
+        $finishedCount = (clone $bookEntries)->whereHas('notarisDeed', fn (Builder $deed) => $deed->where('file_status', 'Salinan Sudah Diterima'))->count();
+        $bookEntryCount = (clone $bookEntries)->count();
+        $paidTotal = (int) $payments->sum('amount');
+
+        return [
+            'startDate' => $start->toDateString(), 'endDate' => $end->toDateString(),
+            'orderCount' => (clone $orders)->count(),
+            'worksheetCount' => $bookEntryCount,
+            'completeCount' => $finishedCount,
+            'invoiceCount' => $invoiceRows->count(),
+            'billedTotal' => (int) $invoiceRows->sum('total_amount'),
+            'paidTotal' => $paidTotal,
+            'outstandingTotal' => (int) $invoiceRows->sum(fn ($invoice) => max(0, $invoice->total_amount - (int) $invoice->payments_sum_amount)),
+            'monthly' => array_values($months),
+            'worksheetStatuses' => $statusRows->values(),
+            'orderStatuses' => $orderStatusRows->values(),
+            'serviceTypes' => $types->values(),
+            'recentOrders' => $recentOrders,
+        ];
+    }
+
+    private function notarisOrders(): Builder
+    {
+        return Order::query()->where(fn (Builder $order) => $this->whereOrderServiceType($order, 'Notaris'));
+    }
+
+    private function notarisBookEntries(): Builder
+    {
+        return OrderProcess::query()->where('process_type', 'Akta')
+            ->where('book_entry_enabled', true)
+            ->whereHas('service', fn (Builder $service) => $service->where('service_type', 'Notaris'));
+    }
+
+    private function notarisInvoices(): Builder
+    {
+        return Invoice::query()->whereHas('order', fn (Builder $order) => $this->whereOrderServiceType($order, 'Notaris'));
     }
 
     private function ppatOrders(): Builder
