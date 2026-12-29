@@ -29,7 +29,7 @@ class PpatOrderController extends Controller
                 $query->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
                     ->orWhere(fn ($custom) => $custom->whereNull('service_id')->whereNotNull('other_service'));
             })
-            ->with(['services:id,name,code', 'processes', 'files:id,order_id,label,original_name'])
+            ->with(['services:id,name,code', 'processes', 'workSheets:id,order_id,order_process_id,service_name_snapshot', 'workSheets.orderProcess:id,process_type', 'files:id,order_id,label,original_name'])
             ->withCount('files');
 
         if ($request->ajax()) {
@@ -45,9 +45,22 @@ class PpatOrderController extends Controller
                 ])->values()->all())
                 ->addColumn('order_files', fn (Order $order) => $order->files->map->only(['id', 'label', 'original_name'])->values()->all())
                 ->addColumn('internal_notes', fn (Order $order) => $order->internal_notes)
+                ->addColumn('work_sheet_control', function (Order $order) {
+                    if ($order->workSheets->isEmpty()) {
+                        return '<span class="text-muted">Belum tersedia</span>';
+                    }
+
+                    return $order->workSheets->map(function ($sheet) {
+                        $processType = $sheet->orderProcess?->process_type ?: 'Akta';
+                        $label = trim(($processType === 'Non-Akta' ? 'Non-Akta · ' : '').($sheet->service_name_snapshot ?: 'Lembar Kerja'));
+
+                        return '<a class="btn btn-sm btn-outline-primary mb-1" href="'.e(route('ppat.work-sheets.edit', ['workSheet' => $sheet->id, 'process_type' => $processType])).'" title="Lengkapi lembar kerja">'
+                            .'<i class="fas fa-pen mr-1" aria-hidden="true"></i>'.e($label).'</a>';
+                    })->implode(' ');
+                })
                 ->addColumn('actions', fn (Order $order) => view('ppat.orders.actions', compact('order'))->render())
                 ->editColumn('created_at', fn (Order $order) => $order->created_at->format('d/m/Y'))
-                ->rawColumns(['status_control', 'actions', 'processes_display'])
+                ->rawColumns(['status_control', 'actions', 'processes_display', 'work_sheet_control'])
                 ->toJson();
         }
 

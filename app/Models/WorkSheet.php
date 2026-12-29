@@ -13,7 +13,7 @@ class WorkSheet extends Model
         'order_id', 'order_process_id', 'service_id', 'service_name_snapshot', 'code', 'previous_code', 'deed_date', 'deed_number',
         'deed_name', 'party_one', 'party_two', 'parties', 'certificate_details', 'land_location',
         'land_area', 'building_area', 'transaction_value',
-        'pbb_amount', 'bphtb_amount', 'bphtb_date', 'pph_amount', 'pph_date', 'completion_status',
+        'pbb_amount', 'bphtb_amount', 'bphtb_date', 'pph_amount', 'pph_date', 'completion_status', 'file_status',
     ];
 
     protected function casts(): array

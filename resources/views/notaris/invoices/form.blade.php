@@ -11,6 +11,7 @@
     @if ($errors->any())
         <div class="alert alert-danger"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
+    @php($invoicePaid = $invoice && $invoice->payments->sum('amount') >= $invoice->total_amount)
 
     <form id="notaris-invoice-form" method="POST" action="{{ $invoice ? route('notaris.invoices.update', $invoice) : route('notaris.invoices.store') }}" class="bg-white border rounded shadow-sm p-4">
         @csrf
@@ -33,7 +34,7 @@
 
         <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
             <h2 class="h6 font-weight-bold mb-0">Rincian Biaya</h2>
-            <button class="btn btn-sm btn-outline-primary" type="button" id="add-invoice-line"><i class="fas fa-plus"></i> Tambah Baris</button>
+            @if (! $invoicePaid)<button class="btn btn-sm btn-outline-primary" type="button" id="add-invoice-line"><i class="fas fa-plus"></i> Tambah Baris</button>@endif
         </div>
         <div id="invoice-lines">
             @foreach (old('items', $invoice?->items->map(fn ($item) => ['description' => $item->description, 'amount' => $item->amount])->all() ?? [['description' => '', 'amount' => 0]]) as $i => $item)
@@ -44,10 +45,15 @@
                     </div>
                     <div class="form-group col-md-3">
                         <label>Jumlah (Rp)</label>
-                        <input class="form-control rupiah-input" type="text" inputmode="numeric" autocomplete="off" maxlength="15" name="items[{{ $i }}][amount]" value="{{ number_format((int) $item['amount'], 0, ',', '.') }}" placeholder="0" required>
+                        @if ($invoicePaid)
+                            <div class="form-control-plaintext font-weight-bold">Rp {{ number_format((int) $item['amount'], 0, ',', '.') }}</div>
+                            <input type="hidden" name="items[{{ $i }}][amount]" value="{{ (int) $item['amount'] }}">
+                        @else
+                            <input class="form-control rupiah-input" type="text" inputmode="numeric" autocomplete="off" maxlength="15" name="items[{{ $i }}][amount]" value="{{ number_format((int) $item['amount'], 0, ',', '.') }}" placeholder="0" required>
+                        @endif
                     </div>
                     <div class="form-group col-md-1 d-flex align-items-end">
-                        <button class="btn btn-outline-danger remove-invoice-line" type="button" aria-label="Hapus baris"><i class="fas fa-trash"></i></button>
+                        @if (! $invoicePaid)<button class="btn btn-outline-danger remove-invoice-line" type="button" aria-label="Hapus baris"><i class="fas fa-trash"></i></button>@endif
                     </div>
                 </div>
             @endforeach
@@ -77,6 +83,7 @@
                         <div class="form-group col-md-2 d-flex align-items-end"><button type="button" class="btn btn-outline-success" id="save-payment">Catat</button></div>
                     </div>
                 @endif
+                @if ($invoicePaid)<div class="alert alert-success py-2 mb-0">Invoice sudah lunas. Jumlah biaya dikunci dan tidak dapat diubah.</div>@endif
             </div>
         @endif
 
@@ -107,7 +114,7 @@
                 form.querySelectorAll('#invoice-lines .rupiah-input').forEach(input => input.value = digits(input.value));
             });
 
-            document.getElementById('add-invoice-line').addEventListener('click', () => {
+            document.getElementById('add-invoice-line')?.addEventListener('click', () => {
                 const row = document.createElement('div');
                 row.className = 'form-row invoice-line';
                 row.innerHTML = `<div class="form-group col-md-8"><label>Perihal</label><input class="form-control" name="items[${nextIndex}][description]" required maxlength="255"></div><div class="form-group col-md-3"><label>Jumlah (Rp)</label><input class="form-control rupiah-input" type="text" inputmode="numeric" autocomplete="off" maxlength="15" name="items[${nextIndex}][amount]" placeholder="0" required></div><div class="form-group col-md-1 d-flex align-items-end"><button class="btn btn-outline-danger remove-invoice-line" type="button" aria-label="Hapus baris"><i class="fas fa-trash"></i></button></div>`;

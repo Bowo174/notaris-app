@@ -24,6 +24,7 @@
                     <dt class="col-sm-4">Tanggal Akta</dt><dd class="col-sm-8">{{ $deed?->deed_date?->format('d/m/Y') ?: '-' }}</dd>
                     <dt class="col-sm-4">Nomor Bulanan</dt><dd class="col-sm-8">{{ $deed?->monthly_number ?: '-' }}</dd>
                     <dt class="col-sm-4">Sifat Akta</dt><dd class="col-sm-8">{{ $deed?->deed_nature ?: '-' }}</dd>
+                    <dt class="col-sm-4">Status Berkas Saat Ini</dt><dd class="col-sm-8">{{ $deed?->file_status ?: 'Drafting' }}</dd>
                     <dt class="col-sm-4">Keterangan</dt><dd class="col-sm-8">{{ $deed?->description ?: '-' }}</dd>
                 </dl>
             </section>

@@ -100,7 +100,7 @@
                     @else
                         <th>Jenis Permohonan</th>
                     @endif
-                    <th>Status</th>
+                    <th>Status Berkas Saat Ini</th>
                     @if ($processType === 'Akta')
                         <th>Pihak 1</th>
                         <th>Pihak 2</th>
@@ -258,7 +258,7 @@
                     {
                         data: 'completion_status',
                         name: 'completion_status',
-                        render: value => value === 'Lengkap' ? '<span class="badge badge-success">Lengkap</span>' : '<span class="badge badge-warning">Belum lengkap</span>'
+                        render: value => value || '<span class="badge badge-warning">Drafting</span>'
                     },
                     @if ($processType === 'Akta')
                     {
@@ -326,6 +326,21 @@
                         previous: 'Sebelumnya'
                     }
                 }
+            });
+
+            $('#work-sheets-table').on('submit', '.js-delete-ppat-work-sheet', async function(event) {
+                event.preventDefault();
+                const form = this;
+                const result = await Swal.fire({
+                    icon: 'warning',
+                    title: 'Hapus lembar kerja?',
+                    text: `Data lembar kerja ${form.dataset.workSheetName} untuk pemesanan ${form.dataset.workSheetOrder} beserta berkasnya akan dihapus. Pemesanan dan invoice tetap tersimpan.`,
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#c0392b'
+                });
+                if (result.isConfirmed) form.submit();
             });
 
             const modal = $('#workSheetModal');

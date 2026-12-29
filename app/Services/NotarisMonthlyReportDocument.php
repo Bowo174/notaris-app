@@ -172,6 +172,9 @@ class NotarisMonthlyReportDocument
             if (! isset($cells[$index])) continue;
             $lines = is_array($value) ? $value : [(string) $value];
             $this->setCellParagraphs($xpath, $cells[$index], $lines);
+            if ($index >= 4) {
+                $this->styleAppearerCell($xpath, $cells[$index]);
+            }
         }
         $this->refreshParagraphIds($xpath, $row);
     }
@@ -209,6 +212,50 @@ class NotarisMonthlyReportDocument
             $textNode->nodeValue = $index === 0 ? $text : '';
             if ($index === 0 && preg_match('/^\s|\s$/u', $text)) {
                 $textNode->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+            }
+        }
+    }
+
+    private function styleAppearerCell(DOMXPath $xpath, DOMElement $cell): void
+    {
+        $wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+        $properties = $xpath->query('./w:tcPr', $cell)->item(0);
+        if (! $properties instanceof DOMElement) {
+            $properties = $cell->insertBefore($cell->ownerDocument->createElementNS($wordNamespace, 'w:tcPr'), $cell->firstChild);
+        }
+
+        $margins = $xpath->query('./w:tcMar', $properties)->item(0);
+        if (! $margins instanceof DOMElement) {
+            $margins = $properties->appendChild($cell->ownerDocument->createElementNS($wordNamespace, 'w:tcMar'));
+        }
+
+        foreach (['top' => 80, 'left' => 120, 'bottom' => 80, 'right' => 120] as $side => $width) {
+            $margin = $xpath->query('./w:'.$side, $margins)->item(0);
+            if (! $margin instanceof DOMElement) {
+                $margin = $margins->appendChild($cell->ownerDocument->createElementNS($wordNamespace, 'w:'.$side));
+            }
+            $margin->setAttributeNS($wordNamespace, 'w:w', (string) $width);
+            $margin->setAttributeNS($wordNamespace, 'w:type', 'dxa');
+        }
+
+        foreach ($xpath->query('./w:p', $cell) as $paragraph) {
+            $text = trim($this->nodeText($xpath, $paragraph));
+            $paragraphProperties = $xpath->query('./w:pPr', $paragraph)->item(0);
+            if (! $paragraphProperties instanceof DOMElement) {
+                $paragraphProperties = $paragraph->insertBefore($cell->ownerDocument->createElementNS($wordNamespace, 'w:pPr'), $paragraph->firstChild);
+            }
+
+            $spacing = $xpath->query('./w:spacing', $paragraphProperties)->item(0);
+            if (! $spacing instanceof DOMElement) {
+                $spacing = $paragraphProperties->appendChild($cell->ownerDocument->createElementNS($wordNamespace, 'w:spacing'));
+            }
+            $spacing->setAttributeNS($wordNamespace, 'w:after', preg_match('/^NIK\s*:/u', $text) ? '100' : '0');
+            $spacing->setAttributeNS($wordNamespace, 'w:line', '240');
+            $spacing->setAttributeNS($wordNamespace, 'w:lineRule', 'auto');
+
+            $indent = $xpath->query('./w:ind', $paragraphProperties)->item(0);
+            if ($indent instanceof DOMElement) {
+                $paragraphProperties->removeChild($indent);
             }
         }
     }

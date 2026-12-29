@@ -22,7 +22,7 @@
                 <option value="custom" @selected(old('service_id', $sheet->service_id ?? 'custom') === 'custom')>Jenis Akta lainnya</option>
             </select></div></div>
             <div class="form-group {{ old('service_id', $sheet->service_id ?? 'custom') === 'custom' ? '' : 'd-none' }}" id="custom-service-field"><label for="custom_service_name">Nama Jenis Akta lainnya</label><input class="form-control" id="custom_service_name" name="custom_service_name" maxlength="255" value="{{ old('custom_service_name', $sheet->service_id === null ? $sheet->service_name_snapshot : '') }}"></div>
-            <div class="form-group"><label>Status kelengkapan lembar kerja</label><select class="form-control" name="completion_status" required><option value="Belum lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Belum lengkap')>Belum lengkap</option><option value="Lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Lengkap')>Lengkap</option></select></div>
+            <div class="form-group"><label>Status Berkas Saat Ini</label><select class="form-control" name="file_status" required>@foreach(['Drafting', 'Sudah Ditandatangani', 'Cetak Salinan', 'Salinan dan sertifikat sudah diterima'] as $fileStatus)<option value="{{ $fileStatus }}" @selected(old('file_status', $sheet->file_status ?? 'Drafting') === $fileStatus)>{{ $fileStatus }}</option>@endforeach</select></div>
         </details>
         @else
         <details open><summary class="h5 font-weight-bold mb-3">Data Non-Akta</summary>
@@ -30,7 +30,7 @@
                 <option value="">Pilih jenis permohonan</option>
                 @foreach ($nonAktaRequestTypes as $requestType)<option value="{{ $requestType }}" @selected(old('process_request', $sheet->service_name_snapshot) === $requestType)>{{ $requestType }}</option>@endforeach
             </select></div>
-            <div class="form-group"><label>Status kelengkapan lembar kerja</label><select class="form-control" name="completion_status" required><option value="Belum lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Belum lengkap')>Belum lengkap</option><option value="Lengkap" @selected(old('completion_status', $sheet->completion_status ?? 'Belum lengkap') === 'Lengkap')>Lengkap</option></select></div>
+            <div class="form-group"><label>Status Berkas Saat Ini</label><select class="form-control" name="file_status" required>@foreach(['Drafting', 'Sudah Ditandatangani', 'Cetak Salinan', 'Salinan dan sertifikat sudah diterima'] as $fileStatus)<option value="{{ $fileStatus }}" @selected(old('file_status', $sheet->file_status ?? 'Drafting') === $fileStatus)>{{ $fileStatus }}</option>@endforeach</select></div>
         </details>
         @endif
     </div></section>
@@ -144,7 +144,7 @@
   const files=[...worksheetForm.querySelectorAll('#other-documents input[type="file"]')].filter(input=>input.files.length);
   const invalidFile=files.find(input=>!validUpload(input.files[0]));
   const incompleteFile=files.find(input=>!input.closest('.border').querySelector('input[name$="[label]"]').value.trim());
-  const completion=worksheetForm.querySelector('[name="completion_status"]').value==='Lengkap';
+  const completion=worksheetForm.querySelector('[name="file_status"]').value!=='Drafting';
   const partyGroups=[...root.querySelectorAll('.party-card')];
   const people=partyGroups.flatMap(group=>[...group.querySelectorAll('.person-card')]);
   const invalidIdentity=people.find(person=>{const value=person.querySelector('.identity-input').value;return value&&!/^\d{1,16}$/.test(value)});

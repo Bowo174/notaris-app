@@ -58,10 +58,10 @@ class PpatWorkSheetController extends Controller
                 ->addColumn('party_names', fn (WorkSheet $sheet) => $this->allPartyNames($sheet))
                 ->addColumn('certificate_display', fn (WorkSheet $sheet) => $sheet->certificate_details ?: '-')
                 ->addColumn('invoice_data', fn (WorkSheet $sheet) => $this->invoiceDataFor($sheet))
-                ->addColumn('completion_status', fn (WorkSheet $sheet) => $sheet->completion_status ?: 'Belum lengkap')
+                ->addColumn('completion_status', fn (WorkSheet $sheet) => $this->fileStatusBadge($sheet->file_status))
                 ->addColumn('pph_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->pph_amount, $sheet->pph_date))
                 ->addColumn('bphtb_display', fn (WorkSheet $sheet) => $this->taxDisplay($sheet->bphtb_amount, $sheet->bphtb_date))
-                ->addColumn('code_label', fn (WorkSheet $sheet) => $sheet->completion_status === 'Lengkap' ? $sheet->code : null)
+                ->addColumn('code_label', fn (WorkSheet $sheet) => $sheet->deed_date ? $sheet->code : null)
                 ->editColumn('code', fn (WorkSheet $sheet) => view('ppat.work-sheets.code', compact('sheet'))->render())
                 ->addColumn('actions', fn (WorkSheet $sheet) => view('ppat.work-sheets.action', compact('sheet'))->render())
                 ->rawColumns(['code', 'actions', 'completion_status'])
@@ -205,7 +205,7 @@ class PpatWorkSheetController extends Controller
     {
         $workSheet->load(['order.service', 'service']);
         abort_unless($this->isPpatSheet($workSheet), 404);
-        abort_unless($workSheet->completion_status === 'Lengkap' && filled($workSheet->code), 404);
+        abort_unless($workSheet->deed_date && filled($workSheet->code), 404);
 
         $path = route('ppat.work-sheets.show', ['workSheet' => $workSheet->code], false);
         $url = rtrim(config('app.url'), '/').'/'.ltrim($path, '/');
@@ -243,6 +243,7 @@ class PpatWorkSheetController extends Controller
         $isDeed = $processType === 'Akta';
         $partyGroups = $isDeed ? ['min:2', 'max:20'] : ['min:1', 'max:1'];
         $peopleLimit = $isDeed ? 'max:4' : 'max:50';
+        $requiresComplete = $request->input('file_status') !== 'Drafting';
 
         $validated = $request->validate([
             'process_type' => ['nullable', Rule::in([$processType])],
@@ -269,13 +270,13 @@ class PpatWorkSheetController extends Controller
                 }
             }],
             'custom_service_name' => [Rule::requiredIf($isDeed && $request->input('service_id') === 'custom'), 'nullable', 'string', 'max:255'],
-            'deed_date' => [Rule::requiredIf($isDeed && $request->input('completion_status') === 'Lengkap'), 'nullable', 'date'],
-            'deed_number' => [Rule::requiredIf($isDeed && $request->input('completion_status') === 'Lengkap'), 'nullable', 'string', 'max:100'],
-            'completion_status' => ['required', Rule::in(['Lengkap', 'Belum lengkap'])],
-            'parties' => [Rule::requiredIf($request->input('completion_status') === 'Lengkap'), 'array', ...$partyGroups],
-            'parties.*.people' => [Rule::requiredIf($request->input('completion_status') === 'Lengkap'), 'array', 'min:1', $peopleLimit],
+            'file_status' => ['required', Rule::in(['Drafting', 'Sudah Ditandatangani', 'Cetak Salinan', 'Salinan dan sertifikat sudah diterima'])],
+            'deed_date' => [Rule::requiredIf($isDeed && $requiresComplete), 'nullable', 'date'],
+            'deed_number' => [Rule::requiredIf($isDeed && $requiresComplete), 'nullable', 'string', 'max:100'],
+            'parties' => [Rule::requiredIf($requiresComplete), 'array', ...$partyGroups],
+            'parties.*.people' => [Rule::requiredIf($requiresComplete), 'array', 'min:1', $peopleLimit],
             'parties.*.people.*.type' => ['nullable', Rule::in(['perorangan', 'badan_usaha', 'lembaga_non_ahu'])],
-            'parties.*.people.*.name' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:255'],
+            'parties.*.people.*.name' => [Rule::requiredIf($requiresComplete), 'nullable', 'string', 'max:255'],
             'parties.*.people.*.birth_place' => ['nullable', 'string', 'max:255'],
             'parties.*.people.*.birth_date' => ['nullable', 'date'],
             'parties.*.people.*.establishment_document' => ['nullable', 'string', 'max:255'],
@@ -283,8 +284,8 @@ class PpatWorkSheetController extends Controller
             'parties.*.people.*.business_license' => ['nullable', 'string', 'max:15'],
             'parties.*.people.*.identity' => ['nullable', 'regex:/^[0-9]{1,16}$/'],
             'parties.*.people.*.address' => ['nullable', 'string', 'max:2000'],
-            'certificate_details' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:5000'],
-            'land_location' => ['required_if:completion_status,Lengkap', 'nullable', 'string', 'max:5000'],
+            'certificate_details' => [Rule::requiredIf($requiresComplete), 'nullable', 'string', 'max:5000'],
+            'land_location' => [Rule::requiredIf($requiresComplete), 'nullable', 'string', 'max:5000'],
             'land_area' => ['nullable', 'regex:/^\d+(?:\.\d+)?$/', 'max:100'],
             'building_area' => ['nullable', 'regex:/^\d+(?:\.\d+)?$/', 'max:100'],
             'transaction_value' => ['nullable', 'integer', 'min:0'],
@@ -367,7 +368,8 @@ class PpatWorkSheetController extends Controller
                 'service_name_snapshot' => $nextServiceName,
                 'deed_date' => $isDeed ? ($validated['deed_date'] ?? null) : null,
                 'deed_number' => $isDeed ? ($validated['deed_number'] ?? null) : null,
-                'completion_status' => $validated['completion_status'],
+                'file_status' => $validated['file_status'],
+                'completion_status' => $validated['file_status'] === 'Drafting' ? 'Belum lengkap' : 'Lengkap',
                 'parties' => $this->cleanAllParties($validated['parties'] ?? [], $workSheet),
                 'party_one' => null,
                 'party_two' => null,
@@ -384,21 +386,14 @@ class PpatWorkSheetController extends Controller
             ]);
         });
 
-        $codeDate = $isDeed ? $workSheet->deed_date : now();
-        if ($validated['completion_status'] === 'Lengkap' && blank($workSheet->code)) {
-            $generator = app(WorkSheetCodeGenerator::class);
-            do {
-                $code = $generator->generate($codeDate);
-            } while (WorkSheet::where('code', $code)->exists());
-            $workSheet->update(['code' => $code]);
-        } elseif ($validated['completion_status'] !== 'Lengkap' && filled($workSheet->code)) {
-            $workSheet->update(['previous_code' => $workSheet->code, 'code' => null]);
-        } elseif ($isDeed && $validated['completion_status'] === 'Lengkap' && $previousDate !== $workSheet->deed_date?->format('Y-m-d')) {
+        if ($isDeed && $workSheet->deed_date && (blank($workSheet->code) || $previousDate !== $workSheet->deed_date->format('Y-m-d'))) {
             $generator = app(WorkSheetCodeGenerator::class);
             do {
                 $code = $generator->generate($workSheet->deed_date);
             } while (WorkSheet::where('code', $code)->exists());
             $workSheet->update(['previous_code' => $workSheet->code, 'code' => $code]);
+        } elseif ((! $isDeed || blank($workSheet->deed_date)) && filled($workSheet->code)) {
+            $workSheet->update(['previous_code' => $workSheet->code, 'code' => null]);
         }
 
         foreach ($request->file('documents', []) as $index => $document) {
@@ -440,6 +435,20 @@ class PpatWorkSheetController extends Controller
         }
 
         return back()->with('success', 'Lembar kerja berhasil diperbarui.');
+    }
+
+    public function destroy(WorkSheet $workSheet): RedirectResponse
+    {
+        $workSheet->load(['order.service', 'service', 'files', 'orderProcess']);
+        abort_unless($this->isPpatSheet($workSheet), 404);
+
+        $processType = $workSheet->orderProcess?->process_type ?: 'Akta';
+        $paths = $workSheet->files->pluck('path')->all();
+        DB::transaction(fn () => $workSheet->delete());
+        Storage::disk('local')->delete($paths);
+
+        return redirect()->route('ppat.work-sheets.index', ['process_type' => $processType])
+            ->with('success', 'Data lembar kerja berhasil dihapus. Data pemesanan tetap tersimpan.');
     }
 
     public function storePersonDocuments(Request $request, WorkSheet $workSheet): JsonResponse
@@ -630,6 +639,14 @@ class PpatWorkSheetController extends Controller
         }
 
         return implode(' · ', $parts);
+    }
+
+    private function fileStatusBadge(?string $status): string
+    {
+        $status ??= 'Drafting';
+        $class = $status === 'Salinan dan sertifikat sudah diterima' ? 'success' : ($status === 'Drafting' ? 'warning' : 'info');
+
+        return '<span class="badge badge-'.$class.'">'.e($status).'</span>';
     }
 
     private function invoiceDataFor(WorkSheet $workSheet): array

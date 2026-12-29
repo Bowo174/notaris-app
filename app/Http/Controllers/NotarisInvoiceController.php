@@ -30,8 +30,11 @@ class NotarisInvoiceController extends Controller
                 ->addColumn('client_name', fn (Invoice $invoice) => $invoice->order?->client_name_snapshot ?? '-')
                 ->addColumn('paid_amount', fn (Invoice $invoice) => $invoice->payments->sum('amount'))
                 ->addColumn('remaining_amount', fn (Invoice $invoice) => max(0, $invoice->total_amount - $invoice->payments->sum('amount')))
-                ->addColumn('actions', fn (Invoice $invoice) => '<a class="btn btn-sm btn-outline-primary" href="'.e(route('notaris.invoices.edit', $invoice)).'" title="Edit invoice" aria-label="Edit invoice"><i class="fas fa-pen" aria-hidden="true"></i></a>')
-                ->rawColumns(['actions'])
+                ->addColumn('payment_status', fn (Invoice $invoice) => $invoice->payments->sum('amount') >= $invoice->total_amount
+                    ? '<span class="badge badge-success">Lunas</span>'
+                    : '<span class="badge badge-warning">Belum lunas</span>')
+                ->addColumn('actions', fn (Invoice $invoice) => '<a class="btn btn-sm btn-outline-primary mr-1" href="'.e(route('notaris.invoices.edit', $invoice)).'" title="Edit invoice" aria-label="Edit invoice"><i class="fas fa-pen" aria-hidden="true"></i></a><form method="POST" action="'.e(route('notaris.invoices.destroy', $invoice)).'" class="d-inline js-delete-notaris-invoice" data-invoice-number="'.e($invoice->invoice_number).'">'.'<input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="hidden" name="_method" value="DELETE"><button class="btn btn-sm btn-outline-danger" type="submit" title="Hapus invoice" aria-label="Hapus invoice"><i class="fas fa-trash" aria-hidden="true"></i></button></form>')
+                ->rawColumns(['actions', 'payment_status'])
                 ->toJson();
         }
 
@@ -67,9 +70,25 @@ class NotarisInvoiceController extends Controller
         $data = $this->validateInvoice($request, $invoice);
         $order = $this->orders()->with('processes.service')->findOrFail($invoice->order_id);
         $newTotal = collect($data['items'])->sum(fn ($item) => (int) $item['amount']);
-        if ($invoice->payments()->sum('amount') > $newTotal) throw ValidationException::withMessages(['items' => 'Total tidak boleh kurang dari pembayaran yang telah dicatat.']);
+        $paidAmount = $invoice->payments()->sum('amount');
+        if ($paidAmount > $newTotal) throw ValidationException::withMessages(['items' => 'Total tidak boleh kurang dari pembayaran yang telah dicatat.']);
+        if ($paidAmount >= $invoice->total_amount) {
+            $savedAmounts = $invoice->items()->orderBy('position')->pluck('amount')->map(fn ($amount) => (int) $amount)->values()->all();
+            $submittedAmounts = collect($data['items'])->values()->map(fn ($item) => (int) $item['amount'])->all();
+            if ($savedAmounts !== $submittedAmounts) {
+                throw ValidationException::withMessages(['items' => 'Jumlah invoice yang sudah lunas tidak dapat diubah.']);
+            }
+        }
         DB::transaction(fn () => $this->saveInvoice($invoice, $data, $order));
         return redirect()->route('notaris.invoices.index')->with('success', 'Invoice Notaris berhasil diperbarui.');
+    }
+
+    public function destroy(Invoice $invoice): RedirectResponse
+    {
+        abort_unless($this->isNotarisInvoice($invoice), 404);
+        $invoice->delete();
+
+        return redirect()->route('notaris.invoices.index')->with('success', 'Invoice berhasil dihapus. Data pemesanan dan Buku Akta tetap tersimpan.');
     }
 
     public function addPayment(Request $request, Invoice $invoice): JsonResponse

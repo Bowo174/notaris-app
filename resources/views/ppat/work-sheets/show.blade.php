@@ -7,15 +7,15 @@
         <div>
             <a href="{{ route('ppat.work-sheets.index', ['process_type' => $isDeed ? 'Akta' : 'Non-Akta']) }}" class="small text-primary"><i class="fas fa-arrow-left mr-1" aria-hidden="true"></i>Kembali ke Lembar Kerja</a>
             <h1 class="h3 text-gray-800 mt-2 mb-1">{{ $sheet->service_name_snapshot ?: $sheet->service?->name ?: 'Lembar Kerja' }}</h1>
-            @if ($sheet->completion_status === 'Lengkap' && $sheet->code)<div class="small text-muted">{{ $sheet->code }}</div>@endif
+            @if ($sheet->deed_date && $sheet->code)<div class="small text-muted">{{ $sheet->code }}</div>@endif
             <p class="text-muted mb-0">{{ $sheet->order?->client_name_snapshot }} · {{ $sheet->order?->title }}</p>
         </div>
-        <div class="mt-3 mt-md-0"><a href="{{ route('ppat.work-sheets.edit', $sheet->id) }}" class="btn btn-primary mr-2"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Lengkapi lembar kerja</a>@if ($sheet->completion_status === 'Lengkap' && $sheet->code)<a href="{{ route('ppat.work-sheets.qr', $sheet->code) }}" download="{{ $sheet->code }}-QR.jpg" class="btn btn-outline-primary"><i class="fas fa-download mr-1" aria-hidden="true"></i>Unduh QR JPG</a>@endif</div>
+        <div class="mt-3 mt-md-0"><a href="{{ route('ppat.work-sheets.edit', $sheet->id) }}" class="btn btn-primary mr-2"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Edit lembar kerja</a>@if ($sheet->deed_date && $sheet->code)<a href="{{ route('ppat.work-sheets.qr', $sheet->code) }}" download="{{ $sheet->code }}-QR.jpg" class="btn btn-outline-primary"><i class="fas fa-download mr-1" aria-hidden="true"></i>Unduh QR JPG</a>@endif</div>
     </div>
 
     <div class="row">
         <div class="col-lg-8">
-            <div class="alert {{ $sheet->completion_status === 'Lengkap' ? 'alert-success' : 'alert-warning' }}">Status kelengkapan: <strong>{{ $sheet->completion_status ?: 'Belum lengkap' }}</strong></div>
+            <div class="alert {{ $sheet->file_status === 'Salinan dan sertifikat sudah diterima' ? 'alert-success' : 'alert-info' }}">Status Berkas Saat Ini: <strong>{{ $sheet->file_status ?: 'Drafting' }}</strong></div>
             <section class="bg-white border rounded shadow-sm p-4 mb-4">
                 <h2 class="h5 font-weight-bold text-gray-800 mb-3">{{ $isDeed ? 'Data Akta' : 'Data Non-Akta' }}</h2>
                 <dl class="row mb-0">
@@ -80,7 +80,7 @@
         <div class="col-lg-4">
             <section class="bg-white border rounded shadow-sm p-4 text-center mb-4">
                 <h2 class="h5 font-weight-bold text-gray-800 mb-3">QR Lembar Kerja</h2>
-                @if ($sheet->completion_status === 'Lengkap' && $sheet->code)<img src="{{ route('ppat.work-sheets.qr', $sheet->code) }}" alt="QR menuju detail lembar kerja {{ $sheet->code }}" class="img-fluid mb-3" width="260" height="260"><p class="small text-muted mb-0">Memindai QR akan membuka halaman ini setelah login role PPAT.</p>@else<p class="text-muted mb-0">QR tersedia setelah lembar kerja berstatus Lengkap.</p>@endif
+                @if ($sheet->deed_date && $sheet->code)<img src="{{ route('ppat.work-sheets.qr', $sheet->code) }}" alt="QR menuju detail lembar kerja {{ $sheet->code }}" class="img-fluid mb-3" width="260" height="260"><p class="small text-muted mb-0">Memindai QR akan membuka halaman ini setelah login role PPAT.</p>@else<p class="text-muted mb-0">QR tersedia setelah tanggal akta diisi.</p>@endif
             </section>
             <section class="bg-white border rounded shadow-sm p-4">
                 <h2 class="h6 font-weight-bold text-gray-800 mb-3">Asal Pemesanan</h2>

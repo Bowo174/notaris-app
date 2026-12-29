@@ -33,7 +33,7 @@
 
     <div class="table-responsive bg-white border rounded shadow-sm p-3">
         <table id="orders-table" class="table table-hover mb-0">
-            <thead class="thead-light"><tr><th>No.</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Judul Pemesanan</th><th>Proses</th><th>Status</th><th>Berkas</th><th>Tanggal</th><th>Catatan</th><th>Aksi</th><th>NIK</th></tr></thead>
+            <thead class="thead-light"><tr><th>No.</th><th>Kode Pemesanan</th><th>Pemohon</th><th>Judul Pemesanan</th><th>Proses</th><th>Status</th><th>Berkas</th><th>Tanggal</th><th>Lembar Kerja</th><th>Aksi</th><th>NIK</th></tr></thead>
         </table>
     </div>
 
@@ -109,7 +109,7 @@
                     { data: 'status_control', name: 'status', orderable: false, searchable: false },
                     { data: 'files_count', name: 'files_count', searchable: false, className: 'text-center', render: value => `${value} berkas` },
                     { data: 'created_at', name: 'created_at' },
-                    { data: 'internal_notes', name: 'internal_notes', render: (value, type) => type === 'display' ? $('<div>').text(value || '-').html() : value || '' },
+                    { data: 'work_sheet_control', name: 'work_sheet_control', orderable: false, searchable: false, className: 'text-nowrap' },
                     { data: 'actions', name: 'actions', orderable: false, searchable: false, className: 'text-center' },
                     { data: 'client_nik_snapshot', name: 'client_nik_snapshot', visible: false, orderable: false }
                 ],

@@ -29,7 +29,6 @@ class NotarisWorkSheetController extends Controller
         $query = OrderProcess::query()->select('order_processes.*')->with(['order', 'service', 'notarisDeed.appearers'])
             ->where('process_type', 'Akta')->whereHas('service', fn ($q) => $q->where('service_type', 'Notaris'))
             ->where('book_entry_enabled', true)
-            ->whereHas('order.invoices')
             ->latest('order_processes.id');
 
         if ($request->ajax()) {
@@ -45,7 +44,7 @@ class NotarisWorkSheetController extends Controller
                 ->addColumn('monthly_number_display', fn (OrderProcess $process) => $process->notarisDeed?->monthly_number ?? '-')
                 ->addColumn('deed_nature_display', fn (OrderProcess $process) => $process->notarisDeed?->deed_nature ?? '-')
                 ->addColumn('appearers_display', fn (OrderProcess $process) => $process->notarisDeed?->appearers->pluck('name')->implode(', ') ?: '-')
-                ->addColumn('completion_status', fn (OrderProcess $process) => '<span class="badge badge-'.($process->notarisDeed?->isComplete() ? 'success' : 'warning').'">'.($process->notarisDeed?->isComplete() ? 'Lengkap' : 'Belum lengkap').'</span>')
+                ->addColumn('completion_status', fn (OrderProcess $process) => $this->fileStatusBadge($process->notarisDeed?->file_status))
                 ->addColumn('actions', function (OrderProcess $process) {
                     $processId = (int) $process->id;
                     $actions = '<a class="btn btn-sm btn-outline-secondary mr-1" href="'.e(route('notaris.work-sheets.show', $process)).'" title="Lihat detail" aria-label="Lihat detail"><i class="fas fa-eye" aria-hidden="true"></i></a>';
@@ -121,6 +120,7 @@ class NotarisWorkSheetController extends Controller
         abort_unless($this->isNotarisAct($process), 404);
         $data = $request->validate([
             'deed_date' => ['required', 'date'], 'deed_nature' => ['required', 'string', Rule::in(config('notaris.deed_natures'))],
+            'file_status' => ['required', Rule::in(['Drafting', 'Sudah Ditandatangani', 'Cetak Salinan', 'Salinan Sudah Diterima'])],
             'description' => ['nullable', 'string', 'max:255'],
             'appearers' => ['required', 'array', 'min:1', 'max:6'],
             'appearers.*.name' => ['required', 'string', 'max:255'],
@@ -148,7 +148,7 @@ class NotarisWorkSheetController extends Controller
             if (! $deed) {
                 $deed = new NotarisDeed(['order_id' => $process->order_id, 'order_process_id' => $process->id, 'monthly_number' => 0, 'annual_number' => 0]);
             }
-            $deed->fill(['deed_date' => $data['deed_date'], 'deed_nature' => $data['deed_nature'], 'description' => $data['description'] ?? null])->save();
+            $deed->fill(['deed_date' => $data['deed_date'], 'deed_nature' => $data['deed_nature'], 'description' => $data['description'] ?? null, 'file_status' => $data['file_status']])->save();
             $deed->appearers()->sync(collect($appearerIds)->values()->mapWithKeys(fn ($id, $index) => [$id => ['position' => $index + 1]])->all());
             foreach (array_unique(array_filter([$oldYear, $deed->deed_date->format('Y')])) as $year) $this->recalculateNumbers($year, $numbering);
         });
@@ -230,8 +230,15 @@ class NotarisWorkSheetController extends Controller
     private function isNotarisAct(OrderProcess $process): bool
     {
         return $process->process_type === 'Akta'
-            && $process->service()->where('service_type', 'Notaris')->exists()
-            && $process->order()->whereHas('invoices')->exists();
+            && $process->service()->where('service_type', 'Notaris')->exists();
+    }
+
+    private function fileStatusBadge(?string $status): string
+    {
+        $status ??= 'Drafting';
+        $class = $status === 'Salinan Sudah Diterima' ? 'success' : ($status === 'Drafting' ? 'warning' : 'info');
+
+        return '<span class="badge badge-'.$class.'">'.e($status).'</span>';
     }
 
     private function accessibleServices()

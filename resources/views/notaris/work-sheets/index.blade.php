@@ -5,7 +5,7 @@
 <div class="mb-4"><h1 class="h3 text-gray-800 mb-1">Lembar Kerja Notaris</h1><p class="text-gray-600 mb-0">Lengkapi nomor dan data akta beserta para penghadap.</p></div>
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 <div class="table-responsive bg-white border rounded shadow-sm p-3"><table id="notaris-work-sheets-table" class="table table-bordered mb-0" style="width:100%">
-    <thead class="thead-light"><tr><th>No.</th><th>Barcode</th><th>Pemesanan</th><th>Pemohon</th><th>Proses</th><th>Sifat Akta</th><th>Penghadap</th><th>Tanggal Akta</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody>
+    <thead class="thead-light"><tr><th>No.</th><th>Barcode</th><th>Pemesanan</th><th>Pemohon</th><th>Proses</th><th>Sifat Akta</th><th>Penghadap</th><th>Tanggal Akta</th><th>Status Berkas Saat Ini</th><th>Aksi</th></tr></thead><tbody></tbody>
 </table></div>
 @endsection
 @push('scripts')

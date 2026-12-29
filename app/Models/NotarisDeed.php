@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class NotarisDeed extends Model
 {
-    protected $fillable = ['order_id', 'order_process_id', 'deed_date', 'deed_nature', 'description', 'annual_number', 'monthly_number'];
+    protected $fillable = ['order_id', 'order_process_id', 'deed_date', 'deed_nature', 'description', 'annual_number', 'monthly_number', 'file_status'];
 
     protected function casts(): array
     {

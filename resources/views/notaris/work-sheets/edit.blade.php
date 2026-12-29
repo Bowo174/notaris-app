@@ -19,11 +19,17 @@
 @endphp
 <form method="POST" action="{{ route('notaris.work-sheets.update',$process) }}" class="bg-white border rounded shadow-sm p-4" enctype="multipart/form-data">
     @csrf @method('PATCH')
+    <details open class="border rounded p-3 mb-4">
+    <summary class="h5 font-weight-bold mb-3">Data Akta dan Status Berkas</summary>
     <div class="form-row">
         <div class="form-group col-md-4"><label for="deed-date">Tanggal Akta</label><input id="deed-date" class="form-control" type="date" name="deed_date" required value="{{ old('deed_date',$process->notarisDeed?->deed_date?->format('Y-m-d')) }}"></div>
         <div class="form-group col-md-4"><label for="deed-nature">Sifat Akta</label><select id="deed-nature" class="form-control" name="deed_nature" required><option value="">Pilih sifat akta</option>@foreach($natures as $nature)<option value="{{ $nature }}" @selected(old('deed_nature',$process->notarisDeed?->deed_nature)===$nature)>{{ $nature }}</option>@endforeach</select></div>
         <div class="form-group col-md-4"><label for="description">Keterangan (opsional)</label><input id="description" class="form-control" name="description" value="{{ old('description',$process->notarisDeed?->description) }}" maxlength="255"></div>
+        <div class="form-group col-md-6 mb-0"><label for="file-status">Status Berkas Saat Ini</label><select id="file-status" class="form-control" name="file_status" required>@foreach(['Drafting', 'Sudah Ditandatangani', 'Cetak Salinan', 'Salinan Sudah Diterima'] as $fileStatus)<option value="{{ $fileStatus }}" @selected(old('file_status', $process->notarisDeed?->file_status ?? 'Drafting') === $fileStatus)>{{ $fileStatus }}</option>@endforeach</select></div>
     </div>
+    </details>
+    <details open class="border rounded p-3 mb-4">
+    <summary class="h5 font-weight-bold mb-3">Data Penghadap</summary>
     <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-3">
         <div><h2 class="h6 font-weight-bold mb-1">Penghadap</h2><small class="text-muted">Isi data setiap orang yang tercantum dalam akta, maksimal 6 orang.</small></div>
         <button class="btn btn-sm btn-outline-primary" type="button" id="add-appearer"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Penghadap</button>
@@ -43,6 +49,9 @@
             </div>
         @endforeach
     </div>
+    </details>
+    <details open class="border rounded p-3 mb-4">
+    <summary class="h5 font-weight-bold mb-3">Berkas Lainnya</summary>
     <section class="border rounded p-3 mb-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
             <div><h2 class="h5 font-weight-bold mb-1">Berkas lainnya</h2><small class="text-muted">PDF, DOC, atau DOCX, maksimal 10 MB per file.</small></div>
@@ -68,6 +77,7 @@
         <div id="new-notaris-deed-files"></div>
         <small class="form-text text-muted">Berkas baru tersimpan bersama data akta. Nama berkas lama dapat diubah atau dihapus langsung.</small>
     </section>
+    </details>
     <div class="d-flex justify-content-end"><a class="btn btn-light mr-2" href="{{ route('notaris.work-sheets.index') }}">Kembali</a><button class="btn btn-primary"><i class="fas fa-save mr-1" aria-hidden="true"></i>Simpan Data Akta</button></div>
 </form>
 <template id="appearer-template">

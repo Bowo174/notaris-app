@@ -39,6 +39,7 @@ Route::middleware(['auth', 'role:Notaris'])->prefix('notaris')->name('notaris.')
     Route::post('/invoice', [NotarisInvoiceController::class, 'store'])->name('invoices.store');
     Route::get('/invoice/{invoice}/edit', [NotarisInvoiceController::class, 'edit'])->name('invoices.edit');
     Route::patch('/invoice/{invoice}', [NotarisInvoiceController::class, 'update'])->name('invoices.update');
+    Route::delete('/invoice/{invoice}', [NotarisInvoiceController::class, 'destroy'])->name('invoices.destroy');
     Route::post('/invoice/{invoice}/payments', [NotarisInvoiceController::class, 'addPayment'])->name('invoices.payments.store');
     Route::get('/lembar-kerja', [NotarisWorkSheetController::class, 'index'])->name('work-sheets.index');
     Route::get('/lembar-kerja/berkas/{deedFile}', [NotarisWorkSheetController::class, 'previewFile'])->name('work-sheets.files.preview');
@@ -77,6 +78,7 @@ Route::middleware(['auth', 'role:PPAT'])->prefix('ppat')->name('ppat.')->group(f
     Route::get('/lembar-kerja/{workSheet}', [PpatWorkSheetController::class, 'show'])->name('work-sheets.show');
     Route::get('/lembar-kerja/{workSheet}/edit', [PpatWorkSheetController::class, 'edit'])->name('work-sheets.edit');
     Route::patch('/lembar-kerja/{workSheet}', [PpatWorkSheetController::class, 'update'])->name('work-sheets.update');
+    Route::delete('/lembar-kerja/{workSheet}', [PpatWorkSheetController::class, 'destroy'])->name('work-sheets.destroy');
     Route::post('/lembar-kerja/{workSheet}/dokumen-pihak', [PpatWorkSheetController::class, 'storePersonDocuments'])->name('work-sheets.person-documents.store');
     Route::get('/lembar-kerja/berkas/{workSheetFile}', [PpatWorkSheetController::class, 'previewFile'])->name('work-sheets.files.preview');
     Route::patch('/lembar-kerja/berkas/{workSheetFile}', [PpatWorkSheetController::class, 'updateFile'])->name('work-sheets.files.update');
