@@ -4,17 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Models\ClientFile;
 use App\Models\ClientProfile;
-use App\Models\Order;
-use App\Models\Service;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Models\Order;
 use App\Models\OrderProcess;
+use App\Models\Service;
 use App\Models\WorkSheet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
@@ -25,9 +25,9 @@ class RoleWorkspaceController extends Controller
     {
         $role = $this->serviceType($request);
         $context = $this->viewContext($role);
-        $servicesQuery = Service::query()->where('service_type', $role)->orderBy('name');
-        $servicesQuery->withCount($role === 'PPAT' ? ['workOrders as orders_count'] : 'clients');
-        $services = $servicesQuery->get();
+        $services = $role === 'PPAT'
+            ? Service::query()->where('service_type', 'PPAT')->withCount(['workOrders as orders_count'])->orderBy('name')->get()
+            : collect();
 
         $analytics = match ($role) {
             'PPAT' => $this->ppatAnalytics($request),
@@ -61,10 +61,18 @@ class RoleWorkspaceController extends Controller
         $payments = InvoicePayment::query()->whereHas('invoice', fn (Builder $invoice) => $this->wherePpatInvoice($invoice))
             ->whereBetween('payment_date', [$start->toDateString(), $end->toDateString()]);
 
-        foreach ($this->monthlyCounts(clone $orders, 'created_at') as $row) $months[$row->period]['orders'] = (int) $row->total;
-        foreach ($this->monthlyCounts(clone $worksheets, 'created_at') as $row) $months[$row->period]['worksheets'] = (int) $row->total;
-        foreach ($this->monthlySums(clone $invoices, 'invoice_date', 'total_amount') as $row) $months[$row->period]['billed'] = (int) $row->total;
-        foreach ($this->monthlyPaymentSums(clone $payments) as $row) $months[$row->period]['paid'] = (int) $row->total;
+        foreach ($this->monthlyCounts(clone $orders, 'created_at') as $row) {
+            $months[$row->period]['orders'] = (int) $row->total;
+        }
+        foreach ($this->monthlyCounts(clone $worksheets, 'created_at') as $row) {
+            $months[$row->period]['worksheets'] = (int) $row->total;
+        }
+        foreach ($this->monthlySums(clone $invoices, 'invoice_date', 'total_amount') as $row) {
+            $months[$row->period]['billed'] = (int) $row->total;
+        }
+        foreach ($this->monthlyPaymentSums(clone $payments) as $row) {
+            $months[$row->period]['paid'] = (int) $row->total;
+        }
 
         $invoiceRows = (clone $invoices)->withSum('payments', 'amount')->get(['id', 'total_amount']);
         $statusRows = (clone $worksheets)->selectRaw("COALESCE(completion_status, 'Belum lengkap') as label, COUNT(*) as total")
@@ -116,10 +124,18 @@ class RoleWorkspaceController extends Controller
             ->whereHas('invoice.order', fn (Builder $order) => $this->whereOrderServiceType($order, 'Notaris'))
             ->whereBetween('payment_date', [$start->toDateString(), $end->toDateString()]);
 
-        foreach ($this->monthlyCounts(clone $orders, 'orders.created_at') as $row) $months[$row->period]['orders'] = (int) $row->total;
-        foreach ($this->monthlyCounts(clone $bookEntries, 'order_processes.created_at') as $row) $months[$row->period]['worksheets'] = (int) $row->total;
-        foreach ($this->monthlySums(clone $invoices, 'invoices.invoice_date', 'invoices.total_amount') as $row) $months[$row->period]['billed'] = (int) $row->total;
-        foreach ($this->monthlyPaymentSums(clone $payments) as $row) $months[$row->period]['paid'] = (int) $row->total;
+        foreach ($this->monthlyCounts(clone $orders, 'orders.created_at') as $row) {
+            $months[$row->period]['orders'] = (int) $row->total;
+        }
+        foreach ($this->monthlyCounts(clone $bookEntries, 'order_processes.created_at') as $row) {
+            $months[$row->period]['worksheets'] = (int) $row->total;
+        }
+        foreach ($this->monthlySums(clone $invoices, 'invoices.invoice_date', 'invoices.total_amount') as $row) {
+            $months[$row->period]['billed'] = (int) $row->total;
+        }
+        foreach ($this->monthlyPaymentSums(clone $payments) as $row) {
+            $months[$row->period]['paid'] = (int) $row->total;
+        }
 
         $invoiceRows = (clone $invoices)->withSum('payments', 'amount')->get(['invoices.id', 'invoices.total_amount']);
         $statusRows = (clone $bookEntries)
@@ -240,6 +256,7 @@ class RoleWorkspaceController extends Controller
     private function monthLabel(CarbonImmutable $date): string
     {
         $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
         return $months[$date->month - 1].' '.$date->format('y');
     }
 

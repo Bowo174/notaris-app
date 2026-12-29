@@ -19,7 +19,7 @@ class NotarisMonthlyReportDocument
             throw new RuntimeException('Template Buku Daftar Akta Notaris tidak ditemukan.');
         }
 
-        $template = new ZipArchive();
+        $template = new ZipArchive;
         if ($template->open($templatePath) !== true) {
             throw new RuntimeException('Template Buku Daftar Akta Notaris tidak dapat dibuka.');
         }
@@ -30,7 +30,7 @@ class NotarisMonthlyReportDocument
             throw new RuntimeException('Isi dokumen template tidak dapat dibaca.');
         }
 
-        $document = new DOMDocument();
+        $document = new DOMDocument;
         $document->preserveWhiteSpace = true;
         $document->formatOutput = false;
         if (! $document->loadXML($xml, LIBXML_NONET | LIBXML_COMPACT)) {
@@ -66,7 +66,9 @@ class NotarisMonthlyReportDocument
             4 => $profile['appointment_decree'] ?? '',
         ];
         foreach ($profileValues as $rowIndex => $value) {
-            if (! isset($profileRows[$rowIndex])) continue;
+            if (! isset($profileRows[$rowIndex])) {
+                continue;
+            }
             $cells = $xpath->query('./w:tc', $profileRows[$rowIndex]);
             if (isset($cells[1])) {
                 $this->setCellParagraphs($xpath, $cells[1], [': '.$value]);
@@ -141,8 +143,8 @@ class NotarisMonthlyReportDocument
             throw new RuntimeException('File sementara untuk laporan tidak dapat dibuat.');
         }
 
-        $source = new ZipArchive();
-        $output = new ZipArchive();
+        $source = new ZipArchive;
+        $output = new ZipArchive;
         if ($source->open($templatePath) !== true || $output->open($outputPath, ZipArchive::OVERWRITE) !== true) {
             @unlink($outputPath);
             throw new RuntimeException('File laporan Word gagal dibuat.');
@@ -150,7 +152,9 @@ class NotarisMonthlyReportDocument
 
         for ($index = 0; $index < $source->numFiles; $index++) {
             $name = $source->getNameIndex($index);
-            if ($name === false) continue;
+            if ($name === false) {
+                continue;
+            }
             $contents = $name === 'word/document.xml' ? $xml : $source->getFromIndex($index);
             if ($contents === false || ! $output->addFromString($name, $contents)) {
                 $source->close();
@@ -169,7 +173,9 @@ class NotarisMonthlyReportDocument
     {
         $cells = $xpath->query('./w:tc', $row);
         foreach ($values as $index => $value) {
-            if (! isset($cells[$index])) continue;
+            if (! isset($cells[$index])) {
+                continue;
+            }
             $lines = is_array($value) ? $value : [(string) $value];
             $this->setCellParagraphs($xpath, $cells[$index], $lines);
             if ($index >= 4) {
@@ -185,7 +191,9 @@ class NotarisMonthlyReportDocument
         if ($paragraphs === []) {
             $paragraphs[] = $cell->appendChild($cell->ownerDocument->createElementNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:p'));
         }
-        if ($lines === []) $lines = [''];
+        if ($lines === []) {
+            $lines = [''];
+        }
 
         $base = $paragraphs[0];
         foreach (array_slice($paragraphs, count($lines)) as $paragraph) {
@@ -194,7 +202,9 @@ class NotarisMonthlyReportDocument
 
         foreach (array_values($lines) as $index => $line) {
             $paragraph = $paragraphs[$index] ?? $base->cloneNode(true);
-            if ($paragraph->parentNode !== $cell) $cell->appendChild($paragraph);
+            if ($paragraph->parentNode !== $cell) {
+                $cell->appendChild($paragraph);
+            }
             $this->setParagraphText($xpath, $paragraph, (string) $line);
         }
     }
@@ -263,7 +273,9 @@ class NotarisMonthlyReportDocument
     private function nodeText(DOMXPath $xpath, DOMElement $element): string
     {
         $parts = [];
-        foreach ($xpath->query('.//w:t', $element) as $textNode) $parts[] = $textNode->nodeValue;
+        foreach ($xpath->query('.//w:t', $element) as $textNode) {
+            $parts[] = $textNode->nodeValue;
+        }
 
         return implode('', $parts);
     }
@@ -279,13 +291,27 @@ class NotarisMonthlyReportDocument
     private function numberInIndonesianWords(int $number): string
     {
         $words = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
-        if ($number < 12) return $words[$number];
-        if ($number < 20) return $this->numberInIndonesianWords($number - 10).' belas';
-        if ($number < 100) return $this->numberInIndonesianWords(intdiv($number, 10)).' puluh'.($number % 10 ? ' '.$this->numberInIndonesianWords($number % 10) : '');
-        if ($number < 200) return 'seratus'.($number - 100 ? ' '.$this->numberInIndonesianWords($number - 100) : '');
-        if ($number < 1000) return $this->numberInIndonesianWords(intdiv($number, 100)).' ratus'.($number % 100 ? ' '.$this->numberInIndonesianWords($number % 100) : '');
-        if ($number < 2000) return 'seribu'.($number - 1000 ? ' '.$this->numberInIndonesianWords($number - 1000) : '');
-        if ($number < 1000000) return $this->numberInIndonesianWords(intdiv($number, 1000)).' ribu'.($number % 1000 ? ' '.$this->numberInIndonesianWords($number % 1000) : '');
+        if ($number < 12) {
+            return $words[$number];
+        }
+        if ($number < 20) {
+            return $this->numberInIndonesianWords($number - 10).' belas';
+        }
+        if ($number < 100) {
+            return $this->numberInIndonesianWords(intdiv($number, 10)).' puluh'.($number % 10 ? ' '.$this->numberInIndonesianWords($number % 10) : '');
+        }
+        if ($number < 200) {
+            return 'seratus'.($number - 100 ? ' '.$this->numberInIndonesianWords($number - 100) : '');
+        }
+        if ($number < 1000) {
+            return $this->numberInIndonesianWords(intdiv($number, 100)).' ratus'.($number % 100 ? ' '.$this->numberInIndonesianWords($number % 100) : '');
+        }
+        if ($number < 2000) {
+            return 'seribu'.($number - 1000 ? ' '.$this->numberInIndonesianWords($number - 1000) : '');
+        }
+        if ($number < 1000000) {
+            return $this->numberInIndonesianWords(intdiv($number, 1000)).' ribu'.($number % 1000 ? ' '.$this->numberInIndonesianWords($number % 1000) : '');
+        }
 
         return (string) $number;
     }

@@ -44,6 +44,7 @@ class ServiceSeeder extends Seeder
 
             if ($existing) {
                 $existing->update($service);
+
                 continue;
             }
 

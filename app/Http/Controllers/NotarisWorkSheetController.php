@@ -13,12 +13,13 @@ use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\PngWriter;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Yajra\DataTables\Facades\DataTables;
 
@@ -52,6 +53,7 @@ class NotarisWorkSheetController extends Controller
                     $actions .= ' <form method="POST" action="'.e(url('/notaris/buku-akta/proses/'.$processId)).'" class="d-inline js-delete-notaris-deed" data-deed-number="'.e((string) ($process->notarisDeed?->monthly_number ?? '-')).'">'
                         .'<input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="hidden" name="_method" value="DELETE">'
                         .'<button class="btn btn-sm btn-outline-danger" type="submit" title="Hapus dari Buku Akta" aria-label="Hapus dari Buku Akta"><i class="fas fa-trash" aria-hidden="true"></i></button></form>';
+
                     return $actions;
                 })
                 ->filterColumn('process_display', function ($query, $keyword) {
@@ -71,6 +73,7 @@ class NotarisWorkSheetController extends Controller
     {
         abort_unless($this->isNotarisAct($process), 404);
         $process->load(['order', 'service', 'notarisDeed.appearers', 'notarisDeed.files']);
+
         return view('notaris.work-sheets.edit', ['process' => $process, 'natures' => config('notaris.deed_natures'), 'accessibleServices' => $this->accessibleServices()]);
     }
 
@@ -150,7 +153,9 @@ class NotarisWorkSheetController extends Controller
             }
             $deed->fill(['deed_date' => $data['deed_date'], 'deed_nature' => $data['deed_nature'], 'description' => $data['description'] ?? null, 'file_status' => $data['file_status']])->save();
             $deed->appearers()->sync(collect($appearerIds)->values()->mapWithKeys(fn ($id, $index) => [$id => ['position' => $index + 1]])->all());
-            foreach (array_unique(array_filter([$oldYear, $deed->deed_date->format('Y')])) as $year) $this->recalculateNumbers($year, $numbering);
+            foreach (array_unique(array_filter([$oldYear, $deed->deed_date->format('Y')])) as $year) {
+                $this->recalculateNumbers($year, $numbering);
+            }
         });
         $deed = $process->notarisDeed()->firstOrFail();
         foreach ($data['documents'] ?? [] as $document) {
@@ -164,6 +169,7 @@ class NotarisWorkSheetController extends Controller
                 'size' => $upload->getSize(),
             ]);
         }
+
         return redirect()->route('notaris.work-sheets.index')->with('success', 'Data buku akta berhasil disimpan.');
     }
 
@@ -187,11 +193,13 @@ class NotarisWorkSheetController extends Controller
         $data = $request->validate([
             'label' => ['required', 'string', 'max:255'],
             'original_name' => ['required', 'string', 'max:255', function ($attribute, $value, $fail) {
-                if (strpbrk($value, '/\\:*?"<>|') !== false) $fail('Nama file tidak boleh berisi karakter pemisah path atau karakter khusus.');
+                if (strpbrk($value, '/\\:*?"<>|') !== false) {
+                    $fail('Nama file tidak boleh berisi karakter pemisah path atau karakter khusus.');
+                }
             }],
         ]);
         if (strtolower(pathinfo($data['original_name'], PATHINFO_EXTENSION)) !== strtolower(pathinfo($deedFile->original_name, PATHINFO_EXTENSION))) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['original_name' => 'Ekstensi file harus tetap sama dengan file yang diunggah.']);
+            throw ValidationException::withMessages(['original_name' => 'Ekstensi file harus tetap sama dengan file yang diunggah.']);
         }
 
         $deedFile->update(['label' => trim($data['label']), 'original_name' => trim($data['original_name'])]);
@@ -220,7 +228,9 @@ class NotarisWorkSheetController extends Controller
         DB::transaction(function () use ($process, $deed, $year, $numbering) {
             $deed?->delete();
             $process->update(['book_entry_enabled' => false]);
-            if ($year) $this->recalculateNumbers($year, $numbering);
+            if ($year) {
+                $this->recalculateNumbers($year, $numbering);
+            }
         });
         Storage::disk('local')->delete($paths);
 

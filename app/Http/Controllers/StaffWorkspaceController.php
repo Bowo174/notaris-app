@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\OrderProcess;
 use App\Models\NotarisDeedFile;
+use App\Models\OrderProcess;
 use App\Models\WorkSheet;
 use App\Models\WorkSheetFile;
 use App\Services\NotarisDeedNumbering;
@@ -11,8 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Yajra\DataTables\Facades\DataTables;
 
 class StaffWorkspaceController extends Controller
 {
@@ -30,7 +30,7 @@ class StaffWorkspaceController extends Controller
     {
         $records = $this->records($request, $tasksOnly);
         if ($request->ajax()) {
-            return \Yajra\DataTables\Facades\DataTables::collection($records)
+            return DataTables::collection($records)
                 ->addIndexColumn()
                 ->addColumn('action', function (object $record) {
                     if ($record->is_complete) {
@@ -38,6 +38,7 @@ class StaffWorkspaceController extends Controller
                     }
 
                     $url = route('staff.work-sheets.edit', [strtolower($record->workspace), $record->source_id]);
+
                     return '<a class="btn btn-sm btn-outline-primary" href="'.e($url).'"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Validasi &amp; Lengkapi</a>';
                 })
                 ->rawColumns(['action'])
@@ -124,11 +125,12 @@ class StaffWorkspaceController extends Controller
         $records = collect();
 
         if ($allowed->contains('PPAT')) {
-            $sheets = WorkSheet::query()->with(['order.service', 'orderProcess.service', 'service'])
+            $sheets = WorkSheet::query()->with(['order.service', 'order.services', 'orderProcess.service', 'service'])
                 ->where(function ($query) {
                     $query->whereHas('service', fn ($service) => $service->where('service_type', 'PPAT'))
                         ->orWhereHas('orderProcess.service', fn ($service) => $service->where('service_type', 'PPAT'))
-                        ->orWhereHas('order.service', fn ($service) => $service->where('service_type', 'PPAT'));
+                        ->orWhereHas('order.service', fn ($service) => $service->where('service_type', 'PPAT'))
+                        ->orWhereHas('order.services', fn ($service) => $service->where('service_type', 'PPAT'));
                 })->get();
 
             foreach ($sheets as $sheet) {
@@ -189,7 +191,8 @@ class StaffWorkspaceController extends Controller
     {
         return $sheet->service?->service_type === 'PPAT'
             || $sheet->orderProcess?->service?->service_type === 'PPAT'
-            || $sheet->order?->service?->service_type === 'PPAT';
+            || $sheet->order?->service?->service_type === 'PPAT'
+            || $sheet->order?->services?->contains('service_type', 'PPAT');
     }
 
     private function isNotarisProcess(OrderProcess $process): bool
@@ -200,6 +203,7 @@ class StaffWorkspaceController extends Controller
     private function notarisComplete(OrderProcess $process): bool
     {
         $deed = $process->notarisDeed;
+
         return $deed !== null && filled($deed->deed_date) && filled($deed->deed_nature) && $deed->isComplete();
     }
 }

@@ -44,7 +44,9 @@ class PpatWorkSheetController extends Controller
             });
         $query->whereHas('orderProcess', fn ($process) => $process->where('process_type', $processType)->where('book_entry_enabled', true));
         $orderId = $request->integer('order_id') ?: null;
-        if ($orderId) $query->where('work_sheets.order_id', $orderId);
+        if ($orderId) {
+            $query->where('work_sheets.order_id', $orderId);
+        }
 
         if ($request->ajax()) {
             return DataTables::eloquent($query)

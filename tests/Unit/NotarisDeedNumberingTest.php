@@ -11,7 +11,7 @@ class NotarisDeedNumberingTest extends TestCase
     #[Test]
     public function it_assigns_yearly_and_monthly_numbers_in_chronological_order(): void
     {
-        $numbers = (new NotarisDeedNumbering())->forYear([
+        $numbers = (new NotarisDeedNumbering)->forYear([
             ['id' => 30, 'deed_date' => '2026-12-02'],
             ['id' => 10, 'deed_date' => '2026-11-30'],
             ['id' => 20, 'deed_date' => '2026-12-01'],

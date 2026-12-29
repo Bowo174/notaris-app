@@ -70,7 +70,7 @@ class PpatInvoiceController extends Controller
         $invoiceFields = $this->invoiceFields($data, $order);
         $items = $this->invoiceLineItems($data['items'], $invoiceFields['transaction_type'], $invoiceFields['transaction_value']);
 
-        $invoice = DB::transaction(function () use ($data, $order, $invoiceFields, $items) {
+        $invoice = DB::transaction(function () use ($order, $invoiceFields, $items) {
             $invoice = Invoice::create($invoiceFields + [
                 'order_id' => $order->id,
                 'billing_order_id' => $order->id,
@@ -94,7 +94,7 @@ class PpatInvoiceController extends Controller
         $newTotal = $invoiceFields['total_amount'];
         abort_if($invoice->payments()->sum('amount') > $newTotal, 422, 'Total invoice tidak boleh lebih kecil dari pembayaran yang sudah dicatat.');
 
-        DB::transaction(function () use ($invoice, $data, $order, $invoiceFields, $items) {
+        DB::transaction(function () use ($invoice, $order, $invoiceFields, $items) {
             $invoice->update(array_merge($invoiceFields, [
                 'order_id' => $order->id,
                 'billing_order_id' => $invoice->billing_order_id,
@@ -289,5 +289,4 @@ class PpatInvoiceController extends Controller
     {
         return $order?->processes->pluck('process_type')->filter()->unique()->implode(', ') ?: '-';
     }
-
 }

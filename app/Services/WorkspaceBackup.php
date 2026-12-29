@@ -29,7 +29,7 @@ class WorkspaceBackup
 
         $token = bin2hex(random_bytes(12));
         $path = $root.DIRECTORY_SEPARATOR.'backup-'.$workspace.'-'.$token.'.zip';
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         abort_unless($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 500, 'Arsip backup gagal dibuat.');
         $zip->addFromString('README.txt', "Backup {$workspace} Notaris App\nDibuat: ".now()->format('Y-m-d H:i:s')."\n\nData CSV berada di folder Data. Berkas unggahan berada di folder Berkas dan diurutkan menurut kode pemesanan.\n");
 
@@ -59,7 +59,9 @@ class WorkspaceBackup
             $this->addCsv($zip, 'Data/lembar_kerja.csv', $sheets->map(fn (WorkSheet $sheet) => $sheet->getAttributes())->all());
             foreach ($sheets as $sheet) {
                 $folder = 'Berkas/'.$this->safeSegment($sheet->order?->order_code ?? 'Pemesanan-'.$sheet->order_id).'/Lembar-Kerja';
-                foreach ($sheet->files as $file) $this->addStoredFile($zip, $file->path, $folder, $file->original_name);
+                foreach ($sheet->files as $file) {
+                    $this->addStoredFile($zip, $file->path, $folder, $file->original_name);
+                }
             }
         } else {
             $processes = OrderProcess::query()->with(['notarisDeed.appearers', 'notarisDeed.files'])
@@ -72,14 +74,18 @@ class WorkspaceBackup
             ] + $person->getAttributes()))->all());
             foreach ($deeds as $deed) {
                 $orderCode = $deed->order?->order_code ?? 'Pemesanan-'.$deed->order_id;
-                foreach ($deed->files as $file) $this->addStoredFile($zip, $file->path, 'Berkas/'.$this->safeSegment($orderCode).'/Buku-Akta', $file->original_name);
+                foreach ($deed->files as $file) {
+                    $this->addStoredFile($zip, $file->path, 'Berkas/'.$this->safeSegment($orderCode).'/Buku-Akta', $file->original_name);
+                }
             }
             $this->addCsv($zip, 'Data/proses.csv', $processes->map(fn (OrderProcess $process) => $process->getAttributes())->all());
         }
 
         foreach ($orders as $order) {
             $folder = 'Berkas/'.$this->safeSegment($order->order_code ?: 'Pemesanan-'.$order->id).'/Pemesanan';
-            foreach ($order->files as $file) $this->addStoredFile($zip, $file->path, $folder, $file->original_name);
+            foreach ($order->files as $file) {
+                $this->addStoredFile($zip, $file->path, $folder, $file->original_name);
+            }
         }
 
         if (! $zip->close()) {
@@ -94,9 +100,13 @@ class WorkspaceBackup
     {
         $stream = fopen('php://temp', 'r+');
         $headers = collect($rows)->flatMap(fn (array $row) => array_keys($row))->unique()->values()->all();
-        if ($headers === []) $headers = ['data'];
+        if ($headers === []) {
+            $headers = ['data'];
+        }
         fputcsv($stream, $headers);
-        foreach ($rows as $row) fputcsv($stream, array_map(fn ($header) => is_scalar($row[$header] ?? null) ? $row[$header] : json_encode($row[$header] ?? null, JSON_UNESCAPED_UNICODE), $headers));
+        foreach ($rows as $row) {
+            fputcsv($stream, array_map(fn ($header) => is_scalar($row[$header] ?? null) ? $row[$header] : json_encode($row[$header] ?? null, JSON_UNESCAPED_UNICODE), $headers));
+        }
         rewind($stream);
         $zip->addFromString($name, stream_get_contents($stream) ?: '');
         fclose($stream);
@@ -104,13 +114,16 @@ class WorkspaceBackup
 
     private function addStoredFile(ZipArchive $zip, string $storedPath, string $folder, string $originalName): void
     {
-        if (! Storage::disk('local')->exists($storedPath)) return;
+        if (! Storage::disk('local')->exists($storedPath)) {
+            return;
+        }
         $zip->addFile(Storage::disk('local')->path($storedPath), $folder.'/'.$this->safeSegment($originalName));
     }
 
     private function safeSegment(string $name): string
     {
         $name = preg_replace('/[<>:"\/\\|?*\x00-\x1F]/u', '_', trim($name)) ?: 'Berkas';
+
         return mb_substr($name, 0, 180);
     }
 }

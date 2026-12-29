@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ClientProfile;
 use App\Models\Order;
+use App\Models\OrderFile;
 use App\Models\OrderProcess;
 use App\Models\Service;
 use Illuminate\Http\JsonResponse;
@@ -19,6 +20,7 @@ use Yajra\DataTables\Facades\DataTables;
 class NotarisOrderController extends Controller
 {
     private const PT_ACTIONS = ['Pendirian', 'Perubahan', 'Pembubaran', 'Akuisisi / Merger / Penggabungan'];
+
     private const PROCESS_ACTION_SERVICES = ['PT', 'CV', 'KOPERASI', 'PERKUMPULAN', 'YAYASAN', 'USAHA DAGANG'];
 
     public function index(Request $request): View|JsonResponse
@@ -35,6 +37,7 @@ class NotarisOrderController extends Controller
                 ->addColumn('processes_display', fn (Order $order) => $order->processes->map(fn (OrderProcess $process) => trim(($process->service?->name ?: $process->name_snapshot).($process->action_snapshot ? ' · '.$process->action_snapshot : '')))->implode(', '))
                 ->addColumn('status_control', function (Order $order) {
                     $options = collect(Order::STATUSES)->map(fn ($status) => '<option value="'.e($status).'"'.($order->status === $status ? ' selected' : '').'>'.e($status).'</option>')->implode('');
+
                     return '<form method="POST" action="'.e(route('notaris.orders.status.update', $order)).'" class="d-flex align-items-center js-notaris-status-form" style="min-width:170px">'
                         .'<input type="hidden" name="_token" value="'.e(csrf_token()).'"><input type="hidden" name="_method" value="PATCH">'
                         .'<select name="status" class="form-control form-control-sm mr-1">'.$options.'</select>'
@@ -267,7 +270,9 @@ class NotarisOrderController extends Controller
             if (! empty($row['id']) && ! $existingProcesses->has($row['id'])) {
                 throw ValidationException::withMessages(["processes.{$index}.id" => 'Proses tidak termasuk dalam pemesanan ini.']);
             }
-            if (! empty($row['id'])) $keptIds[] = (int) $row['id'];
+            if (! empty($row['id'])) {
+                $keptIds[] = (int) $row['id'];
+            }
         }
 
         $removed = $existingProcesses->except($keptIds);
@@ -275,8 +280,11 @@ class NotarisOrderController extends Controller
         if ($hasDownstreamData) {
             $hasAddedProcess = collect($validated['processes'])->contains(fn ($row) => empty($row['id']));
             $hasChangedProcess = collect($validated['processes'])->contains(function ($row) use ($existingProcesses) {
-                if (empty($row['id']) || ! $existingProcesses->has($row['id'])) return false;
+                if (empty($row['id']) || ! $existingProcesses->has($row['id'])) {
+                    return false;
+                }
                 $existing = $existingProcesses->get($row['id']);
+
                 return (int) $existing->service_id !== (int) $row['service_id']
                     || (string) ($existing->action_snapshot ?? '') !== trim($row['action'] ?? '');
             });
@@ -293,7 +301,7 @@ class NotarisOrderController extends Controller
         }
 
         $pathsToDelete = [];
-        DB::transaction(function () use ($request, $validated, $order, $services, $existingProcesses, $keptIds, $removed, $existingFiles, &$pathsToDelete) {
+        DB::transaction(function () use ($request, $validated, $order, $services, $existingProcesses, $removed, $existingFiles, &$pathsToDelete) {
             $client = $order->client;
             $client->update($validated['client']);
             $first = $services->get($validated['processes'][0]['service_id']);
@@ -320,7 +328,9 @@ class NotarisOrderController extends Controller
                 $service->id => ['service_code_snapshot' => $service->code, 'service_name_snapshot' => $service->name],
             ])->all());
 
-            foreach ($removed as $process) $process->delete();
+            foreach ($removed as $process) {
+                $process->delete();
+            }
             foreach ($validated['processes'] as $row) {
                 $service = $services->get($row['service_id']);
                 $attributes = [
@@ -330,8 +340,11 @@ class NotarisOrderController extends Controller
                     'code_snapshot' => $service->code,
                     'action_snapshot' => trim($row['action'] ?? '') ?: null,
                 ];
-                if (! empty($row['id'])) $existingProcesses->get($row['id'])->update($attributes);
-                else $order->processes()->create($attributes);
+                if (! empty($row['id'])) {
+                    $existingProcesses->get($row['id'])->update($attributes);
+                } else {
+                    $order->processes()->create($attributes);
+                }
             }
 
             foreach ($validated['existing_files'] ?? [] as $fileId => $fileData) {
@@ -407,7 +420,7 @@ class NotarisOrderController extends Controller
         return redirect()->route('notaris.orders.index')->with('success', 'Pemesanan Notaris berhasil dihapus.');
     }
 
-    public function previewFile(\App\Models\OrderFile $orderFile)
+    public function previewFile(OrderFile $orderFile)
     {
         $orderFile->load('order.services');
         abort_unless($orderFile->order && $this->isNotarisOrder($orderFile->order), 404);
@@ -420,7 +433,7 @@ class NotarisOrderController extends Controller
         ], $inline ? 'inline' : 'attachment');
     }
 
-    public function destroyFile(\App\Models\OrderFile $orderFile)
+    public function destroyFile(OrderFile $orderFile)
     {
         $orderFile->load('order.services');
         abort_unless($orderFile->order && $this->isNotarisOrder($orderFile->order), 404);
@@ -436,7 +449,9 @@ class NotarisOrderController extends Controller
     {
         foreach ($request->input('files', []) as $index => $fileData) {
             $file = $request->file("files.{$index}.file");
-            if (! $file) continue;
+            if (! $file) {
+                continue;
+            }
             $path = $file->store("orders/{$order->id}", 'local');
             $order->files()->create([
                 'label' => $fileData['label'],

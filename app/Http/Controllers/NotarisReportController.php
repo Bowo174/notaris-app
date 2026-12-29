@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\NotarisDeed;
 use App\Models\Service;
+use App\Services\NotarisMonthlyReportDocument;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use App\Services\NotarisMonthlyReportDocument;
 use Yajra\DataTables\Facades\DataTables;
 
 class NotarisReportController extends Controller
@@ -40,6 +40,7 @@ class NotarisReportController extends Controller
         $deeds = $this->query($month)->get();
         $path = $document->build($deeds, $month);
         $filename = 'Buku-Akta-Notaris-'.$month.'.docx';
+
         return response()->download($path, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         ])->deleteFileAfterSend(true);

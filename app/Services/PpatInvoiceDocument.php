@@ -24,7 +24,7 @@ class PpatInvoiceDocument
         $path = $temporaryBase.'.docx';
         @unlink($temporaryBase);
         copy($template, $path);
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         if ($zip->open($path) !== true) {
             @unlink($path);
             throw new RuntimeException('Template Word tidak dapat dibuka.');
@@ -35,14 +35,16 @@ class PpatInvoiceDocument
         $dom->preserveWhiteSpace = true;
         $dom->formatOutput = false;
         if (! $xml || ! $dom->loadXML($xml, LIBXML_NONET)) {
-            $zip->close(); @unlink($path);
+            $zip->close();
+            @unlink($path);
             throw new RuntimeException('Isi template Word tidak valid.');
         }
         $xpath = new \DOMXPath($dom);
         $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
         $tables = $xpath->query('//w:body/w:tbl');
         if ($tables->length < 3) {
-            $zip->close(); @unlink($path);
+            $zip->close();
+            @unlink($path);
             throw new RuntimeException('Struktur tabel template rincian biaya berubah.');
         }
 
@@ -56,7 +58,8 @@ class PpatInvoiceDocument
             $headerColumnCount = 6;
             $headerRows = $xpath->query('./w:tr', $identityTable);
         } elseif (! in_array($headerColumnCount, [5, 6], true)) {
-            $zip->close(); @unlink($path);
+            $zip->close();
+            @unlink($path);
             throw new RuntimeException('Tabel identitas template harus memiliki lima atau enam kolom.');
         }
         $this->removeTableBorders($xpath, $identityTable);
@@ -77,14 +80,20 @@ class PpatInvoiceDocument
         $subtotalRow = null;
         $prototype = $rows->item(1);
         foreach ($rows as $row) {
-            if (str_contains($row->textContent, 'SUB TOTAL')) { $subtotalRow = $row; break; }
+            if (str_contains($row->textContent, 'SUB TOTAL')) {
+                $subtotalRow = $row;
+                break;
+            }
         }
         if (! $subtotalRow || ! $prototype) {
-            $zip->close(); @unlink($path);
+            $zip->close();
+            @unlink($path);
             throw new RuntimeException('Baris rincian template tidak ditemukan.');
         }
         foreach (iterator_to_array($rows) as $row) {
-            if ($row !== $rows->item(0) && $row !== $subtotalRow) $detailTable->removeChild($row);
+            if ($row !== $rows->item(0) && $row !== $subtotalRow) {
+                $detailTable->removeChild($row);
+            }
         }
 
         $sellerTotal = $buyerTotal = 0;
@@ -97,8 +106,12 @@ class PpatInvoiceDocument
             $this->setCell($xpath, $cells->item(3), $item->rate === null ? '' : $this->decimal($item->rate));
             $this->setCell($xpath, $cells->item(4), $this->rupiah($item->amount));
             $detailTable->insertBefore($row, $subtotalRow);
-            if ($item->payer === 'penjual') $sellerTotal += $item->amount;
-            if ($item->payer === 'pembeli') $buyerTotal += $item->amount;
+            if ($item->payer === 'penjual') {
+                $sellerTotal += $item->amount;
+            }
+            if ($item->payer === 'pembeli') {
+                $buyerTotal += $item->amount;
+            }
         }
         $subtotalCells = $xpath->query('./w:tc', $subtotalRow);
         $this->setCell($xpath, $subtotalCells->item(2), $this->rupiah($invoice->total_amount));
@@ -115,23 +128,30 @@ class PpatInvoiceDocument
         $paymentAnchor = null;
         foreach ($xpath->query('//w:body/w:p') as $paragraph) {
             $text = $paragraph->textContent;
-            if (str_starts_with($text, 'NJOP Tanah')) $this->setParagraph($xpath, $paragraph, 'NJOP Tanah = '.$this->rupiah($invoice->land_njop_rate).'/m²');
-            elseif (str_starts_with($text, 'NJOP Bangunan')) $this->setParagraph($xpath, $paragraph, 'NJOP Bangunan = '.$this->rupiah($invoice->building_njop_rate).'/m²');
-            elseif (str_starts_with($text, 'Luas Tanah')) $this->setParagraph($xpath, $paragraph, 'Luas Tanah = '.$invoice->land_area.' m² x '.$this->rupiah($invoice->land_njop_rate).' = '.$this->rupiah($landNjop));
-            elseif (str_starts_with($text, 'Luas Bangunan')) $this->setParagraph($xpath, $paragraph, 'Luas Bangunan = '.$invoice->building_area.' m² x '.$this->rupiah($invoice->building_njop_rate).' = '.$this->rupiah($buildingNjop));
-            elseif (str_starts_with($text, 'Nilai Transaksi')) $this->setParagraph($xpath, $paragraph, 'Nilai Transaksi = '.$this->rupiah($invoice->transaction_value));
-            elseif (str_starts_with($text, 'Jenis :')) $this->setParagraph($xpath, $paragraph, 'Jenis : '.($invoice->transaction_name ?: $invoice->orderProcess?->name_snapshot ?: $invoice->workSheet?->service_name_snapshot));
-            elseif (str_starts_with($text, 'Penjual')) {
+            if (str_starts_with($text, 'NJOP Tanah')) {
+                $this->setParagraph($xpath, $paragraph, 'NJOP Tanah = '.$this->rupiah($invoice->land_njop_rate).'/m²');
+            } elseif (str_starts_with($text, 'NJOP Bangunan')) {
+                $this->setParagraph($xpath, $paragraph, 'NJOP Bangunan = '.$this->rupiah($invoice->building_njop_rate).'/m²');
+            } elseif (str_starts_with($text, 'Luas Tanah')) {
+                $this->setParagraph($xpath, $paragraph, 'Luas Tanah = '.$invoice->land_area.' m² x '.$this->rupiah($invoice->land_njop_rate).' = '.$this->rupiah($landNjop));
+            } elseif (str_starts_with($text, 'Luas Bangunan')) {
+                $this->setParagraph($xpath, $paragraph, 'Luas Bangunan = '.$invoice->building_area.' m² x '.$this->rupiah($invoice->building_njop_rate).' = '.$this->rupiah($buildingNjop));
+            } elseif (str_starts_with($text, 'Nilai Transaksi')) {
+                $this->setParagraph($xpath, $paragraph, 'Nilai Transaksi = '.$this->rupiah($invoice->transaction_value));
+            } elseif (str_starts_with($text, 'Jenis :')) {
+                $this->setParagraph($xpath, $paragraph, 'Jenis : '.($invoice->transaction_name ?: $invoice->orderProcess?->name_snapshot ?: $invoice->workSheet?->service_name_snapshot));
+            } elseif (str_starts_with($text, 'Penjual')) {
                 $rows = $invoice->items->where('payer', 'penjual')->keys()->map(fn ($index) => $index + 1)->implode(', ');
                 $this->setParagraph($xpath, $paragraph, 'Penjual '.($rows ?: '-').' = '.$this->rupiah($sellerTotal));
-            }
-            elseif (str_starts_with($text, 'Pembeli')) {
+            } elseif (str_starts_with($text, 'Pembeli')) {
                 $rows = $invoice->items->where('payer', 'pembeli')->keys()->map(fn ($index) => $index + 1)->implode(', ');
                 $this->setParagraph($xpath, $paragraph, 'Pembeli '.($rows ?: '-').' = '.$this->rupiah($buyerTotal));
                 $paymentAnchor = $paragraph;
+            } elseif (str_starts_with($text, 'Catatan :')) {
+                $this->setParagraph($xpath, $paragraph, 'Catatan : '.$invoice->notes);
+            } elseif (str_starts_with(trim($text), '=') && str_contains($text, 'bulatkan')) {
+                $this->setParagraph($xpath, $paragraph, '');
             }
-            elseif (str_starts_with($text, 'Catatan :')) $this->setParagraph($xpath, $paragraph, 'Catatan : '.$invoice->notes);
-            elseif (str_starts_with(trim($text), '=') && str_contains($text, 'bulatkan')) $this->setParagraph($xpath, $paragraph, '');
         }
 
         if ($paymentAnchor) {
@@ -141,7 +161,9 @@ class PpatInvoiceDocument
             } else {
                 foreach ($invoice->payments as $index => $payment) {
                     $line = ($index + 1).'. '.$payment->payment_date->format('d/m/Y').' - '.$this->rupiah((int) $payment->amount);
-                    if (filled($payment->note)) $line .= ' ('.$payment->note.')';
+                    if (filled($payment->note)) {
+                        $line .= ' ('.$payment->note.')';
+                    }
                     $history[] = $line;
                 }
             }
@@ -156,6 +178,7 @@ class PpatInvoiceDocument
 
         $zip->addFromString('word/document.xml', $dom->saveXML());
         $zip->close();
+
         return $path;
     }
 
@@ -163,6 +186,7 @@ class PpatInvoiceDocument
     {
         $name = Str::slug($invoice->buyer_name ?: $invoice->order?->client_name_snapshot ?: 'pemohon');
         $type = Str::slug($invoice->transaction_name ?: $invoice->orderProcess?->name_snapshot ?: $invoice->workSheet?->service_name_snapshot ?: 'proses');
+
         return "Rincian-Biaya-{$name}-{$type}-{$invoice->invoice_date->format('Y-m-d')}.docx";
     }
 
@@ -179,35 +203,48 @@ class PpatInvoiceDocument
             $previousCell = $xpath->query('./preceding-sibling::w:tc[1]', $cell)->item(0);
             if ($previousCell) {
                 $runProperties = $xpath->query('.//w:rPr', $previousCell)->item(0);
-                if ($runProperties) $run->appendChild($runProperties->cloneNode(true));
+                if ($runProperties) {
+                    $run->appendChild($runProperties->cloneNode(true));
+                }
             }
             $text = $cell->ownerDocument->createElementNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:t');
             $text->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
             $text->appendChild($cell->ownerDocument->createTextNode($value));
             $run->appendChild($text);
             $paragraph->appendChild($run);
+
             return;
         }
         $texts->item(0)->nodeValue = $value;
         $texts->item(0)->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
-        for ($i = 1; $i < $texts->length; $i++) $texts->item($i)->nodeValue = '';
+        for ($i = 1; $i < $texts->length; $i++) {
+            $texts->item($i)->nodeValue = '';
+        }
     }
 
     private function setParagraph(\DOMXPath $xpath, \DOMElement $paragraph, string $value): void
     {
         $texts = $xpath->query('.//w:t', $paragraph);
-        if ($texts->length === 0) return;
+        if ($texts->length === 0) {
+            return;
+        }
         $texts->item(0)->nodeValue = $value;
         $texts->item(0)->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
-        for ($i = 1; $i < $texts->length; $i++) $texts->item($i)->nodeValue = '';
+        for ($i = 1; $i < $texts->length; $i++) {
+            $texts->item($i)->nodeValue = '';
+        }
     }
 
     private function removeTableBorders(\DOMXPath $xpath, \DOMElement $table): void
     {
         $properties = $xpath->query('./w:tblPr', $table)->item(0);
-        if (! $properties) return;
+        if (! $properties) {
+            return;
+        }
         $existing = $xpath->query('./w:tblBorders', $properties)->item(0);
-        if ($existing) $properties->removeChild($existing);
+        if ($existing) {
+            $properties->removeChild($existing);
+        }
 
         $document = $table->ownerDocument;
         $borders = $document->createElementNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:tblBorders');
@@ -218,14 +255,19 @@ class PpatInvoiceDocument
         }
 
         $next = $xpath->query('./w:shd | ./w:tblLayout | ./w:tblCellMar | ./w:tblLook | ./w:tblCaption | ./w:tblDescription | ./w:tblPrChange', $properties)->item(0);
-        if ($next) $properties->insertBefore($borders, $next);
-        else $properties->appendChild($borders);
+        if ($next) {
+            $properties->insertBefore($borders, $next);
+        } else {
+            $properties->appendChild($borders);
+        }
     }
 
     private function ensureSixColumnHeader(\DOMXPath $xpath, \DOMElement $table): void
     {
         $rows = $xpath->query('./w:tr', $table);
-        if (! $rows->length || $xpath->query('./w:tc', $rows->item(0))->length === 6) return;
+        if (! $rows->length || $xpath->query('./w:tc', $rows->item(0))->length === 6) {
+            return;
+        }
 
         $grid = $xpath->query('./w:tblGrid/w:gridCol', $table);
         if ($grid->length !== 4 || $xpath->query('./w:tc', $rows->item(0))->length !== 4) {
@@ -233,12 +275,16 @@ class PpatInvoiceDocument
         }
 
         $widths = [];
-        foreach ($grid as $column) $widths[] = (int) $column->getAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w');
+        foreach ($grid as $column) {
+            $widths[] = (int) $column->getAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w');
+        }
         $colonWidths = [282, 283];
         $newWidths = [$widths[0], $colonWidths[0], $widths[1] - $colonWidths[0], $widths[2], $colonWidths[1], $widths[3] - $colonWidths[1]];
         $document = $table->ownerDocument;
         $gridElement = $xpath->query('./w:tblGrid', $table)->item(0);
-        foreach (iterator_to_array($grid) as $column) $gridElement->removeChild($column);
+        foreach (iterator_to_array($grid) as $column) {
+            $gridElement->removeChild($column);
+        }
         foreach ($newWidths as $width) {
             $column = $document->createElementNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:gridCol');
             $column->setAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'w:w', (string) $width);
@@ -266,8 +312,12 @@ class PpatInvoiceDocument
             $this->setCellWidth($xpath, $rightValueCell, $newWidths[5]);
             $this->setCell($xpath, $rightValueCell, $rightValue);
 
-            foreach ([$sellerLabel, $leftCell, $invoiceLabel, $rightCell] as $cell) $row->removeChild($cell);
-            foreach ([$sellerLabel, $leftCell, $leftValueCell, $invoiceLabel, $rightCell, $rightValueCell] as $cell) $row->appendChild($cell);
+            foreach ([$sellerLabel, $leftCell, $invoiceLabel, $rightCell] as $cell) {
+                $row->removeChild($cell);
+            }
+            foreach ([$sellerLabel, $leftCell, $leftValueCell, $invoiceLabel, $rightCell, $rightValueCell] as $cell) {
+                $row->appendChild($cell);
+            }
         }
     }
 

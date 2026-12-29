@@ -37,7 +37,7 @@ class NotarisOrderViewTest extends TestCase
             ->view('notaris.orders.show', [
                 'order' => $order,
                 'accessibleServices' => collect(),
-                'errors' => new ViewErrorBag(),
+                'errors' => new ViewErrorBag,
             ])
             ->assertSee('Konsultasi')
             ->assertSee('dokumen.pdf')
@@ -75,7 +75,7 @@ class NotarisOrderViewTest extends TestCase
                 'services' => collect(),
                 'ptActions' => [],
                 'accessibleServices' => collect(),
-                'errors' => new ViewErrorBag(),
+                'errors' => new ViewErrorBag,
             ])
             ->assertSee('name="status"', false)
             ->assertSee('existing_files[23][replacement]', false)

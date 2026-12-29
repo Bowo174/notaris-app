@@ -19,7 +19,7 @@ class WorkSheetQrImageTest extends TestCase
             480,
             16,
         );
-        $png = (new PngWriter())->write($qrCode)->getString();
+        $png = (new PngWriter)->write($qrCode)->getString();
         $image = imagecreatefromstring($png);
 
         $this->assertInstanceOf(\GdImage::class, $image);

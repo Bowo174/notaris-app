@@ -78,7 +78,9 @@ class PpatOrderController extends Controller
         DB::transaction(function () use ($order, $processes, $processType) {
             foreach ($processes as $process) {
                 $process->update(['book_entry_enabled' => true]);
-                if ($process->workSheet()->exists()) continue;
+                if ($process->workSheet()->exists()) {
+                    continue;
+                }
 
                 $isAjb = $processType === 'Akta' && $this->nameIsAjb($process->name_snapshot);
                 $process->workSheet()->create([
@@ -228,7 +230,7 @@ class PpatOrderController extends Controller
             $order->services()->sync($this->servicePivotData($services));
 
             foreach ($services as $service) {
-            $this->createProcessAndWorkSheet($order, 'Akta', $service->id, $service->name, $service->code);
+                $this->createProcessAndWorkSheet($order, 'Akta', $service->id, $service->name, $service->code);
             }
 
             foreach ($extraProcesses as $process) {
@@ -488,16 +490,25 @@ class PpatOrderController extends Controller
     private function workSheetControl(Order $order): string
     {
         $processes = $order->processes->filter(function (OrderProcess $process) {
-            if ($process->process_type === 'Akta') return $process->service?->service_type === 'PPAT';
+            if ($process->process_type === 'Akta') {
+                return $process->service?->service_type === 'PPAT';
+            }
+
             return $process->process_type === 'Non-Akta' && $process->service_id === null;
         });
-        if ($processes->isEmpty()) return '<span class="text-muted">-</span>';
-        if ((int) $order->invoices_count === 0) return '<span class="badge badge-secondary">Menunggu Invoice</span>';
+        if ($processes->isEmpty()) {
+            return '<span class="text-muted">-</span>';
+        }
+        if ((int) $order->invoices_count === 0) {
+            return '<span class="badge badge-secondary">Menunggu Invoice</span>';
+        }
 
         $buttons = [];
         foreach (['Akta', 'Non-Akta'] as $type) {
             $group = $processes->where('process_type', $type);
-            if ($group->isEmpty()) continue;
+            if ($group->isEmpty()) {
+                continue;
+            }
 
             $sheets = $order->workSheets->whereIn('order_process_id', $group->pluck('id'));
             $ready = $group->every(fn (OrderProcess $process) => $process->book_entry_enabled)
@@ -507,6 +518,7 @@ class PpatOrderController extends Controller
                 $buttons[] = '<form method="POST" action="'.e(route('ppat.orders.work-sheets.enable', ['order' => $order->id, 'processType' => $type])).'">'
                     .'<input type="hidden" name="_token" value="'.e(csrf_token()).'">'
                     .'<button type="submit" class="btn btn-sm btn-outline-primary ppat-work-sheet-button"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Buat '.$type.'</button></form>';
+
                 continue;
             }
 

@@ -186,6 +186,7 @@ class PpatMonthlyReportDocument
     private function partyText(array $group): string
     {
         $people = $group['people'] ?? ($group ? [$group] : []);
+
         return collect($people)->map(function (array $person) {
             return collect([
                 data_get($person, 'name'),

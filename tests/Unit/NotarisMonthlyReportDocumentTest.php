@@ -6,8 +6,6 @@ use App\Models\NotarisAppearer;
 use App\Models\NotarisDeed;
 use App\Models\Order;
 use App\Services\NotarisMonthlyReportDocument;
-use Illuminate\Support\Carbon;
-use PhpOffice\PhpWord\IOFactory;
 use Tests\TestCase;
 
 class NotarisMonthlyReportDocumentTest extends TestCase
@@ -22,26 +20,26 @@ class NotarisMonthlyReportDocumentTest extends TestCase
         $deed->setRelation('appearers', collect([new NotarisAppearer(['name' => 'Nama Uji'])]));
         $deed->setRelation('order', new Order(['related_parties' => 'Pihak yang diwakili']));
 
-        $document = app(NotarisMonthlyReportDocument::class)->build(collect([$deed]), '2026-12');
-        $path = tempnam(sys_get_temp_dir(), 'notaris-report-').'.docx';
+        $path = app(NotarisMonthlyReportDocument::class)->build(collect([$deed]), '2026-12');
 
         try {
-            IOFactory::createWriter($document, 'Word2007')->save($path);
-            $loaded = IOFactory::load($path);
-            $text = '';
-            foreach ($loaded->getSections() as $section) {
-                foreach ($section->getElements() as $element) {
-                    if (method_exists($element, 'getText')) $text .= ' '.$element->getText();
-                    if (method_exists($element, 'getRows')) {
-                        foreach ($element->getRows() as $row) foreach ($row->getCells() as $cell) {
-                            foreach ($cell->getElements() as $cellElement) if (method_exists($cellElement, 'getText')) $text .= ' '.$cellElement->getText();
-                        }
-                    }
-                }
-            }
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($path) === true);
+            $xml = $zip->getFromName('word/document.xml');
+            $zip->close();
+            $this->assertIsString($xml);
+
+            $document = new \DOMDocument;
+            $this->assertTrue($document->loadXML($xml));
+            $xpath = new \DOMXPath($document);
+            $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+            $text = implode(' ', array_map(
+                fn (\DOMNode $node) => $node->nodeValue,
+                iterator_to_array($xpath->query('//w:t')),
+            ));
 
             $this->assertStringContainsString('LAPORAN BULANAN', $text);
-            $this->assertStringContainsString('Periode: Desember 2026', $text);
+            $this->assertStringContainsString('Bulan Desember Tahun 2026', $text);
             $this->assertStringContainsString('Nomor Urut', $text);
             $this->assertStringContainsString('Nomor Bulanan', $text);
             $this->assertStringContainsString('Nama penghadap dan atau yang diwakili / kuasa', $text);
@@ -49,7 +47,6 @@ class NotarisMonthlyReportDocumentTest extends TestCase
             $this->assertStringNotContainsString('Nomor Tahunan', $text);
         } finally {
             @unlink($path);
-            @unlink(substr($path, 0, -5));
         }
     }
 }

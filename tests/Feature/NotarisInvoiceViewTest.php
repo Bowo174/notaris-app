@@ -15,7 +15,7 @@ class NotarisInvoiceViewTest extends TestCase
                 'invoice' => null,
                 'orders' => collect(),
                 'accessibleServices' => collect(),
-                'errors' => new ViewErrorBag(),
+                'errors' => new ViewErrorBag,
             ])
             ->assertSee('Buat Invoice');
     }

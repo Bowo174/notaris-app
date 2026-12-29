@@ -16,8 +16,15 @@ class NotarisDeed extends Model
         return ['deed_date' => 'date'];
     }
 
-    public function order(): BelongsTo { return $this->belongsTo(Order::class); }
-    public function orderProcess(): BelongsTo { return $this->belongsTo(OrderProcess::class); }
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    public function orderProcess(): BelongsTo
+    {
+        return $this->belongsTo(OrderProcess::class);
+    }
 
     public function appearers(): BelongsToMany
     {
@@ -32,7 +39,9 @@ class NotarisDeed extends Model
     public function isComplete(): bool
     {
         $people = $this->appearers;
-        if ($people->isEmpty()) return false;
+        if ($people->isEmpty()) {
+            return false;
+        }
 
         return $people->every(fn (NotarisAppearer $person) => filled($person->name)
             && filled($person->birth_place)
